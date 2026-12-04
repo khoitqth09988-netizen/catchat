@@ -70,6 +70,10 @@ let locks = {};
 let adminLogEntries = [];
 let muteDurationMinutes = 1440;
 let channels = {};
+/* Hoạt động mới nhất mỗi kênh (/channelActivity) + mốc đã đọc của tôi (localStorage).
+   Dùng cho chấm “tin mới” ở danh sách kênh — xem channels.js (isChannelUnread). */
+let channelActivity = {};
+let channelActivityRef = null;
 let activeChannelId = 'general';
 let messages = new Map();
 let announcementMessages = new Map();

@@ -215,6 +215,10 @@ async function sendMessage(event) {
       return;
     }
     await targetRef.push(message);
+    // Chấm “tin mới” ở danh sách kênh của những người khác (một node nhẹ).
+    if (!postingAnnouncement) {
+      void writeChannelActivity(activeChannelId, user.uid, text);
+    }
     if (currentUser?.uid === user.uid) {
       els.messageInput.value = '';
       clearReplyTarget();

@@ -152,6 +152,8 @@
     await ref.push(message);
     if (item.kind === 'announcement') {
       void logAdminAction('announcement', `Đăng thông báo (hàng chờ): ${String(item.text).slice(0, 120)}`);
+    } else {
+      void writeChannelActivity(item.channelId, item.uid, item.text);
     }
   }
 

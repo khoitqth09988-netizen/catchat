@@ -211,6 +211,15 @@ function startRealtimeListeners(user, generation) {
     } else updateActiveChannelUI();
   }, (error) => showDatabaseError(error, 'Không thể tải danh sách kênh trong /channels.'));
 
+  // Chấm “tin mới” ở danh sách kênh: một listener nhẹ cho mọi kênh (at/uid/preview).
+  if (channelActivityRef) {
+    subscribe(channelActivityRef, 'value', (snapshot) => {
+      if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+      channelActivity = snapshot.val() || {};
+      renderChannelList();
+    }, (error) => console.warn('Không tải được hoạt động kênh:', error));
+  }
+
   subscribe(pinsRef, 'value', (snapshot) => {
     if (generation !== authGeneration) return;
     pins = snapshot.val() || {};

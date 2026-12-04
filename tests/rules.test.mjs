@@ -181,6 +181,22 @@ test('push: người khác không đọc được token', false,
 test('push: gốc node token không công khai', true,
   () => evaluate(RULES.pushTokens['.read'], env(AUTH_U1, null, null, {})) === false);
 
+/* Hoạt động kênh (chấm tin mới) — chỉ ghi được của mình, đúng kênh */
+const ACTIVITY = RULES.channelActivity.$channelId;
+const activity = (uid, extra = {}) => ({ at: NOW, uid, preview: 'xin chào', ...extra });
+test('activity: gửi hoạt động của mình đúng kênh', true,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u1'), null, { channelId: 'general' })));
+test('activity: mạo uid khác', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u2'), null, { channelId: 'general' })));
+test('activity: at tương lai', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u1', { at: NOW + 60_000 }), null, { channelId: 'general' })));
+test('activity: preview quá dài', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u1', { preview: 'x'.repeat(81) }), null, { channelId: 'general' })));
+test('activity: thiếu preview', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, { at: NOW, uid: 'u1' }, null, { channelId: 'general' })));
+test('activity: khách chưa đăng nhập', false,
+  () => allowed(ACTIVITY, env(null, activity('u1'), null, { channelId: 'general' })));
+
 /* Chưa đăng nhập */
 test('khách gửi tin', false, () => allowed(MESSAGES, env(null, message('u1', 'Mèo con'), null, { messageId: 'm9' })));
 

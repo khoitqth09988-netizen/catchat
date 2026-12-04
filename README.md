@@ -38,7 +38,7 @@ assets/js/app/                 Lõi ứng dụng, nạp theo thứ tự bằng <
   theme.js                     Lưu và áp dụng giao diện
   auth.js                      Đăng nhập, đăng ký, đặt lại mật khẩu
   database.js                  subscribe/cleanup realtime, hiển thị lỗi Firebase
-  channels.js                  Danh sách kênh, chuyển/tạo kênh, listener tin nhắn
+  channels.js                  Danh sách kênh (chấm tin mới), chuyển/tạo kênh, listener tin nhắn
   session.js                   setAdminState, phiên đăng nhập, presence, avatar
   message-format.js            Định dạng thời gian, nhãn ngày, nút trả lời
   messages.js            Reaction, render tin nhắn (gộp tin, mốc “Tin nhắn mới”,
@@ -159,6 +159,9 @@ Tính năng lỗi được cô lập: `CatChat.features.failures()` ghi lại l�
   và tên, hiện giờ khi rê chuột) — giống Discord/Slack.
 - **Mốc “Tin nhắn mới” + nút nổi**: khi đang xem lại tin cũ, tin mới không kéo bạn xuống đáy;
   một dải “Tin nhắn mới” đánh dấu chỗ bắt đầu và nút `N tin nhắn mới` đưa bạn về cuối.
+- **Chấm “tin mới” ở danh sách kênh**: người gửi ghi kèm `/channelActivity/<id>` = `{at, uid, preview}`
+  (Rules buộc `uid === auth.uid`); một listener cho mọi kênh, mốc đã đọc lưu trong localStorage và
+  tự đánh dấu khi chuyển kênh. Tin của chính mình không tự báo.
 - **Tải thêm lịch sử**: kênh chỉ nghe 100 tin gần nhất; nút “Tin nhắn cũ hơn” lật thêm 50 tin mỗi lần
   và giữ nguyên vị trí đang đọc.
 - **“Đang nhập…”**: ghi trạng thái gõ vào `/typing/<channelId>/<uid>` (tự hết hạn sau 7 giây,
