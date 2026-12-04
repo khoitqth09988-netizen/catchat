@@ -74,3 +74,21 @@ firebase deploy --only functions:onChannelMessagePush,functions:onGeneralMessage
 - Token đã chết (`registration-token-not-registered`…) tự bị xoá khỏi `/pushTokens`.
 - Client bật bằng `enablePushNotifications` + `fcmVapidKey` trong `config.js` (xem README → *Thông báo đẩy*).
 - `/pushTokens` do **chủ sở hữu** ghi/xoá; Admin SDK (Function) bỏ qua Rules — đây là điểm quyết định duy nhất.
+
+
+## Chống spam gửi tin (server)
+
+| Hàm | Loại | Việc nó làm |
+|---|---|---|
+| `enforceChannelMessageRate` | Realtime trigger `/channelMessages/…` | Tối đa **12 tin / 10 giây / uid** (ngoại trừ admin). Vượt → xoá tin vừa ghi + ghi `/rateViolations`. |
+| `enforceGeneralMessageRate` | Realtime trigger `/messages/…` | Tương tự cho node tin chung / thông báo. |
+
+```bash
+firebase deploy --only functions:enforceChannelMessageRate,functions:enforceGeneralMessageRate
+```
+
+- Logic thuần ở `rate-limit.js` — có test riêng (`tests/rate-limit.test.mjs`), không cần Emulator.
+- Client vẫn ghi thẳng RTDB (mượt, có optimistic UI); **server mới giữ hay xoá** tin. Gọi REST
+  API trực tiếp cũng vậy: Rules kiểm hình thức (uid/timestamp/tên), trigger này chặn tần suất.
+- Lỗi transaction → fail-open (không xoá nhầm tin người dùng thật); ghi `/rateViolations` chỉ
+  admin đọc được (`.write: false` — chỉ server ghi).

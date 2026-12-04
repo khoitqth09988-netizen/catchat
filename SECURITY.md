@@ -19,6 +19,7 @@ Tài liệu này ghi rõ **cái gì đang bảo vệ app**, **cái gì chỉ là
 | CSP + referrer policy | `index.html` `<meta>` + header trong `firebase.json` | Chặn script lạ, chặn nhúng iframe, không gửi referrer đầy đủ |
 | App Check (tuỳ chọn) | `assets/js/app/appcheck.js` | Xác thực request đến từ chính app (chặn bot gọi API) |
 | Thông báo đẩy (tuỳ chọn) | `assets/js/features/push.js` + `/pushTokens` Rules | Token chỉ chủ sở hữu ghi được; server (`functions/index.js`) mới là nơi gửi FCM và khoá 20 lần/phút/uid |
+| Rate limit gửi tin (server) | `functions/index.js` → `enforce*MessageRate` + `functions/rate-limit.js` | **12 tin / 10 giây / uid**: vượt thì Function xoá tin vừa ghi và ghi `/rateViolations` (admin đọc được). Gọi thẳng REST API cũng bị chặn — anti-flood phía client chỉ là lớp UX |
 
 Kiểm tra nhanh trong app: bảng lệnh nhanh `Alt + K` → **Xem tình trạng bảo vệ** / **Xác thực để gửi tin lại**.
 

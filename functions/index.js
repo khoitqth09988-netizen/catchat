@@ -376,3 +376,65 @@ exports.onGeneralMessagePush = functions
     context.params.messageId,
     snapshot.val()
   ));
+
+/* ────────────────────────────────────────────────────────────────
+   Chống spam gửi tin Ở SERVER (P0): client ghi thẳng vào RTDB cho mượt,
+   nhưng onCreate dưới đây là nơi quyết định tin có được GIỮ lại hay không.
+   Vượt 12 tin / 10 giây / uid → xoá ngay tin vừa ghi + ghi /rateViolations.
+   Gọi thẳng REST API cũng vậy — Rules validate hình thức, trigger này chặn
+   tần suất. Logic thuần nằm ở rate-limit.js (có test riêng). */
+const { nextRateState, MESSAGE_RATE_MAX, MESSAGE_RATE_WINDOW_MS } = require('./rate-limit');
+
+async function enforceMessageRate(snapshot, authorUid) {
+  if (!authorUid || !snapshot || !snapshot.ref) return null;
+  const db = admin.database();
+  // Admin được miễn: kiểm duyệt/announcement không bị kẹt bởi hạn mức thường.
+  if (await isAdminUid(authorUid)) return null;
+
+  const bucket = Math.floor(Date.now() / MESSAGE_RATE_WINDOW_MS);
+  const rateRef = db.ref(`messageRate/${authorUid}/${bucket}`);
+  let blocked = false;
+  try {
+    const result = await rateRef.transaction((current) => {
+      const next = nextRateState(current, Date.now());
+      if (!next.allowed) return; // vượt hạn mức → abort, không ghi
+      return { bucket: next.bucket, count: next.count };
+    });
+    blocked = !result || !result.committed;
+  } catch (_) {
+    // Lỗi transaction: KHÔNG xoá tin của người dùng thật (fail-open).
+    return null;
+  }
+  if (!blocked) return null;
+
+  // Vượt hạn mức: xoá tin vừa tạo và để lại dấu vết cho admin.
+  try { await snapshot.ref.remove(); } catch (_) { /* đã bị xoá */ }
+  try {
+    await db.ref('rateViolations').push({
+      uid: String(authorUid),
+      path: String(snapshot.ref.toString()).slice(0, 300),
+      limit: MESSAGE_RATE_MAX,
+      windowMs: MESSAGE_RATE_WINDOW_MS,
+      at: admin.database.ServerValue.TIMESTAMP
+    });
+  } catch (_) { /* ghi vết lỗi không được chặn luồng chính */ }
+  return null;
+}
+
+/** Tin trong kênh — chặn tần suất trước/đồng thời với việc đẩy thông báo. */
+exports.enforceChannelMessageRate = functions
+  .region(REGION)
+  .database.ref('/channelMessages/{channelId}/{messageId}')
+  .onCreate((snapshot) => {
+    const message = snapshot.val() || {};
+    return enforceMessageRate(snapshot, String(message.uid || ''));
+  });
+
+/** Tin chung + thông báo ở node /messages. */
+exports.enforceGeneralMessageRate = functions
+  .region(REGION)
+  .database.ref('/messages/{messageId}')
+  .onCreate((snapshot) => {
+    const message = snapshot.val() || {};
+    return enforceMessageRate(snapshot, String(message.uid || ''));
+  });

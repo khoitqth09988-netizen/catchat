@@ -33,7 +33,8 @@
 | Ngăn kéo mobile: bấm kênh luôn đóng, lớp mờ không thể kẹt | ✅ xong (đợt 27) | `assets/js/app/mobile-ui.js`, `assets/css/mobile-app.css` |
 | Tên “admin” dùng chung + nhãn “Quản trị”/“Thành viên” theo uid thật | ✅ xong (đợt 27, **cần dán Rules mới**) | `assets/js/features/{name-guard,admin-badges}.js`, `database.rules.json` |
 | App Check **enforce** cho RTDB + Storage | ⏳ việc trong Console (xem `SECURITY.md` §2) |
-| Rate limit thật ở Functions, chuyển ghi tin nhắn sang Function | ⏳ P1 |
+| Rate limit thật ở Functions | ✅ trigger `enforce*MessageRate` (đợt 30) — giữ ghi trực tiếp cho mượt, server xoá tin vượt 12/10s |
+| Chuyển ghi tin nhắn sang Function (callable) | ⏳ P2 — cân nhắc nếu trigger chưa đủ; hiện trigger + App Check đã là nơi quyết định |
 | Tìm kiếm lịch sử, phân trang, DM, vai trò | ⏳ P1 |
 | Push notification (FCM) — code + Rules + Function đã xong, chờ bật Console | ✅ code (đợt 30) | `assets/js/features/push.js`, `/pushTokens`, `functions/index.js` |
 
