@@ -180,22 +180,32 @@ function buildDom() {
   return { dom, window: dom.window, doc: dom.window.document, errors: consoleErrors };
 }
 
-export function createApp({ url = 'https://example.test/', mobile = false } = {}) {
-  let html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+export function createApp({ url = 'https://example.test/', mobile = false, base = ROOT } = {}) {
+  let html = readFileSync(path.join(base, 'index.html'), 'utf8');
   html = html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i, '');
   html = html.replace(/<link[^>]*fonts\.googleapis[^>]*>/gi, '');
-  html = html.replace(
-    /<script defer src="assets\/js\/app\/config\.js"><\/script>/,
-    `${FIREBASE_STUB}\n  <script defer src="assets/js/app/config.js"></script>`
-  );
-  // Inline cả script không defer (ui-mode.js chạy ngay trong <head>).
-  html = html.replace(/<script(?: defer)? src="(assets\/js\/[^"]+)"><\/script>/g, (_, src) => {
-    const code = readFileSync(path.join(ROOT, src), 'utf8').replace(/<\/script>/g, '<\\/script>');
+  // Cắm Firebase giả TRƯỚC mọi script app (bản nguồn: trước config.js;
+  // bản build dist/: trước bundle — config.js nằm trong bundle).
+  const stubFor = (tag) => `${FIREBASE_STUB}\n  ${tag}`;
+  if (/<script defer src="assets\/js\/app\/config\.js"><\/script>/.test(html)) {
+    html = html.replace(
+      /<script defer src="assets\/js\/app\/config\.js"><\/script>/,
+      stubFor('<script defer src="assets/js/app/config.js"></script>')
+    );
+  } else {
+    html = html.replace(
+      /(<script defer src="assets\/bundle\/[^"]+"><\/script>)/,
+      (_, tag) => stubFor(tag)
+    );
+  }
+  // Inline script nội bộ: bản nguồn (assets/js) và bản build (assets/bundle).
+  html = html.replace(/<script(?: defer)? src="(assets\/(?:js|bundle)\/[^"]+)"><\/script>/g, (_, src) => {
+    const code = readFileSync(path.join(base, src), 'utf8').replace(/<\/script>/g, '<\\/script>');
     return `<script>/* ${src} */\n${code}\n</script>`;
   });
   html = html.replace(/<script[^>]*src="https?:[^"]*"[^>]*><\/script>/g, '');
-  html = html.replace(/<link rel="stylesheet" href="(assets\/css\/[^"]+)">/g, (_, href) => {
-    const css = readFileSync(path.join(ROOT, href), 'utf8');
+  html = html.replace(/<link rel="stylesheet" href="(assets\/(?:css|bundle)\/[^"]+)">/g, (_, href) => {
+    const css = readFileSync(path.join(base, href), 'utf8');
     return `<style>/* ${href} */\n${css}</style>`;
   });
 

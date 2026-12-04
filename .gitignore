@@ -4,3 +4,5 @@ node_modules/
 /package.json
 /package-lock.json
 .DS_Store
+# Bản build tĩnh (scripts/build.mjs) — sinh lại được, không commit.
+/dist/

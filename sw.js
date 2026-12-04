@@ -15,7 +15,7 @@
    Khi deploy thay đổi lớn, tăng VERSION để xoá cache cũ. */
 'use strict';
 
-const VERSION = 'catchat-v10';
+const VERSION = 'catchat-v11';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 /* Mạng yếu: chờ mạng tối đa chừng này rồi dùng bản trong cache cho kịp mở app.
@@ -43,8 +43,9 @@ async function precache() {
     const html = await response.clone().text();
     await cache.put('./index.html', response);
     const assets = new Set();
-    html.replace(/<link[^>]+href="(assets\/css\/[^"]+)"/g, (_, href) => assets.add(href));
-    html.replace(/<script[^>]+src="(assets\/js\/[^"]+)"/g, (_, src) => assets.add(src));
+    // Cả bản nguồn (assets/css|js) lẫn bản build (assets/bundle) đều precache.
+    html.replace(/<link[^>]+href="(assets\/(?:css|bundle)\/[^"]+)"/g, (_, href) => assets.add(href));
+    html.replace(/<script[^>]+src="(assets\/(?:js|bundle)\/[^"]+)"/g, (_, src) => assets.add(src));
     await Promise.all(Array.from(assets).map(async (url) => {
       try { await cache.add(new Request(url, { cache: 'reload' })); } catch (_) { /* một tệp lỗi không chặn cài đặt */ }
     }));

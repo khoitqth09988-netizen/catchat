@@ -25,6 +25,8 @@ jobs:
           node-version: '22'
       - name: Cú pháp JS, CSS, JSON, tham chiếu tài nguyên, PWA
         run: node scripts/verify.mjs
+      - name: Build dist/ (bundle JS/CSS + validate)
+        run: node scripts/build.mjs
       - name: Mô phỏng Rules Realtime Database
         run: node tests/rules.test.mjs
       - name: Rules không dùng numChildren và gốc vẫn đóng
@@ -51,6 +53,8 @@ jobs:
       - name: Cài jsdom
         working-directory: tests
         run: npm ci
+      - name: Build dist/ (dist-smoke test bản bundle)
+        run: node scripts/build.mjs
       - name: Mô phỏng Rules + cascade CSS mobile + smoke test jsdom
         working-directory: tests
         run: npm test
@@ -62,6 +66,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Build dist/ (hosting phục vụ từ dist — firebase.json public)
+        run: node scripts/build.mjs
       - name: Có secret FIREBASE_SERVICE_ACCOUNT?
         id: gate
         env:

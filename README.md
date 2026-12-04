@@ -94,6 +94,7 @@ manifest.webmanifest           PWA: tên, icon, màu, chế độ standalone
 sw.js                          Service Worker: shell network-first, cache-bust theo VERSION
 assets/icons/                  Icon PWA 192/512/maskable + apple-touch-icon
 scripts/verify.mjs             Kiểm tra trước khi deploy (chạy: node scripts/verify.mjs)
+scripts/build.mjs              Bundle JS/CSS + hash → dist/ (hosting phục vụ từ đây)
 tests/                         harness dùng chung + rules + cascade CSS mobile + nhận diện thiết bị +
                                mobile-ui + smoke + flows + deep-link (jsdom, chạy trong CI)
 .github/workflows/deploy.yml   CI: kiểm tra tĩnh, deploy Firebase Hosting nếu có secret
@@ -708,8 +709,24 @@ Chỉ xem giao diện (vẫn cần Internet cho Firebase SDK):
 
 ```bash
 python3 -m http.server 8000
-# mở http://localhost:8000
+# mở http://localhost:8000   ← bản NGUỒN (54 script + 30 CSS riêng lẻ)
 ```
+
+### Build bản deploy (`dist/`)
+
+```bash
+node scripts/build.mjs
+# ✓ Build dist/ · JS app.<hash>.js (49 tệp) · CSS app.<hash>.css (20 tệp)
+```
+
+- Gộp **mọi script defer** thành 1 file và **mọi CSS** thành 1 file, tên tệp có
+  **hash nội dung** ⇒ cache vĩnh viễn, đổi file là đổi tên.
+- Giữ nguyên 2 script không-defer ở `<head>` (`ui-mode.js`, `early-guard.js`) vì
+  chúng phải chạy trước paint; script Firebase SDK (gstatic) vẫn riêng.
+- `firebase.json` đã trỏ `hosting.public` → **`dist`**: `firebase deploy` và
+  emulator hosting phục vụ từ đây. **Chạy build trước** khi `firebase emulators:start`.
+- GitHub Pages vẫn phục vụ bản nguồn ở thư mục gốc — không cần build.
+- `tests/dist-smoke.test.mjs` chạy trên bundle thật (đăng nhập + gửi tin).
 
 Kiểm tra toàn bộ mã trước khi commit (không cần cài gì):
 
@@ -724,9 +741,11 @@ node scripts/verify.mjs
 
 ```bash
 node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules tĩnh
-node tests/rules.test.mjs      # mô phỏng Rules: 38 tình huống quyền ghi
-cd tests && npm install && npm test   # 10 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
-                                      #         deep-link, resilience, names, access
+node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
+node tests/rules.test.mjs      # mô phỏng Rules: 53 tình huống quyền ghi
+cd tests && npm install && npm test   # 14 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+                                      #         deep-link, resilience, names, access, push,
+                                      #         rate-limit, outbox, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):
@@ -775,6 +794,7 @@ node tests/deep-link.test.mjs  # lối tắt PWA ?view=chat|members|announcement
 
 ```bash
 npm install -g firebase-tools
+node scripts/build.mjs              # hosting phục vụ từ dist/ — build trước
 firebase emulators:start            # auth 9099 · database 9000 · storage 9199 · UI 4000
 firebase emulators:start --only auth,database,storage,hosting
 ```
@@ -861,10 +881,13 @@ Mất mạng mà bấm **Enter** vẫn không mất tin:
 
 ### CI/CD
 
-`.github/workflows/deploy.yml` chạy `node scripts/verify.mjs` cho mọi push/PR vào `main`.
+`.github/workflows/deploy.yml` chạy `node scripts/verify.mjs` + `node scripts/build.mjs`
+cho mọi push/PR vào `main` (build có nghĩa là validate bundle); job test cài jsdom rồi
+chạy `npm test` (gồm `dist-smoke` trên bản build).
 Muốn tự deploy Firebase Hosting: tạo secret `FIREBASE_SERVICE_ACCOUNT` (JSON của service account
-có quyền Firebase Hosting Admin). Không có secret thì job deploy được bỏ qua, GitHub Pages vẫn phục vụ
-nhánh `main` như trước.
+có quyền Firebase Hosting Admin). Job deploy build lại `dist/` rồi đẩy lên Firebase Hosting.
+Không có secret thì job deploy được bỏ qua, GitHub Pages vẫn phục vụ
+nhánh `main` (bản nguồn) như trước.
 
 > Rules và Functions **không** tự deploy trong CI: chủ dự án dán Rules tay trong Console để kiểm soát
 > từng thay đổi, và deploy Functions bằng lệnh ở trên.

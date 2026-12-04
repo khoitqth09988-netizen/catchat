@@ -12,6 +12,7 @@
 | Emulator (auth 9099, database 9000, storage 9199, functions 5001, hosting 5000, UI 4000) | ✅ xong | `firebase.json → emulators` |
 | `storage.rules` + khai báo `storage` trong `firebase.json` | ✅ xong (cần dán vào Console) | `storage.rules` |
 | CI kiểm tra tĩnh + deploy hosting tuỳ chọn | ✅ xong | `.github/workflows/deploy.yml`, `scripts/verify.mjs` |
+| Build step: bundle 49 JS + 20 CSS → dist/ có hash | ✅ xong (đợt 30) | `scripts/build.mjs`, `firebase.json public=dist`, `tests/dist-smoke.test.mjs` |
 | Bịt lỗ hổng `name` / `timestamp` / `adminLog` trong Rules | ✅ xong (JSON mới ở chat) | `database.rules.json` |
 | PWA: manifest, icon, Service Worker network-first, cache-bust theo `VERSION` | ✅ xong | `manifest.webmanifest`, `sw.js`, `assets/js/features/pwa.js` |
 | Menu ⋯ gộp Trả lời / Lưu / Sao chép / Sửa / Ghim / Xoá | ✅ xong | `assets/js/app/messages.js`, `chat-pro.css` |
