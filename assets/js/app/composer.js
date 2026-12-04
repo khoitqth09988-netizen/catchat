@@ -216,7 +216,8 @@ async function sendMessage(event) {
     }
     await targetRef.push(message);
     // Chấm “tin mới” ở danh sách kênh của những người khác (một node nhẹ).
-    if (!postingAnnouncement) {
+    // DM không ghi activity chung — tránh rò rỉ preview tin riêng.
+    if (!postingAnnouncement && !isDirectMessage(activeChannelId)) {
       void writeChannelActivity(activeChannelId, user.uid, text);
     }
     if (currentUser?.uid === user.uid) {

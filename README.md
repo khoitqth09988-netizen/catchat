@@ -39,6 +39,7 @@ assets/js/app/                 Lõi ứng dụng, nạp theo thứ tự bằng <
   auth.js                      Đăng nhập, đăng ký, đặt lại mật khẩu
   database.js                  subscribe/cleanup realtime, hiển thị lỗi Firebase
   channels.js                  Danh sách kênh (chấm tin mới), chuyển/tạo kênh, listener tin nhắn
+  dms.js                       Tin nhắn riêng: tạo/mở DM, gộp /userDms vào danh sách kênh
   session.js                   setAdminState, phiên đăng nhập, presence, avatar
   message-format.js            Định dạng thời gian, nhãn ngày, nút trả lời
   messages.js            Reaction, render tin nhắn (gộp tin, mốc “Tin nhắn mới”,
@@ -207,6 +208,17 @@ Admin cấp/thu hồi bằng nút **khiên** trong tab Quản trị → danh sá
 (`/moderators/<uid> = true`, Rules chỉ admin ghi được). Moderator **được**: xoá tin
 người khác, ghim/bỏ ghim. Moderator **không được**: sửa nội dung tin ai, xoá thông báo,
 quản lý kênh/thành viên/khoá/mute, đăng thông báo — đó vẫn là admin.
+
+### Tin nhắn riêng (DM)
+
+Từ hồ sơ thành viên bấm **Nhắn tin riêng** — mở (hoặc vào lại) hội thoại 2 người:
+
+- Dữ liệu: `/userDms/<uid>/<dmId>` (meta + `members`, chỉ mình mình đọc được) và
+  `/dmMessages/<dmId>/…` (Rules: chỉ thành viên của `userDms/<mình>/<dmId>`).
+  Id ổn định `dm-<uidA>-<uidB>` (sắp xếp) — không nằm dưới `/channels`.
+- Sidebar hiện mark **💬** thay vì `#`; kênh hệ thống/khóa/dọn-đo không áp cho DM.
+- DM **không** ghi `/channelActivity`, `/channelReads`, `/typing` chung (tránh rò
+  preview tin riêng ra node mọi người đọc được).
 
 Hàng meta vì thế chỉ còn **tên → giờ → ⋯**: tên luôn sát avatar, không còn icon rời.
 Menu mở **ngay cạnh tin nhắn**: bên phải hàng tin nếu còn chỗ, hết chỗ thì sang bên trái,
@@ -760,11 +772,12 @@ node scripts/verify.mjs
 node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules tĩnh
 node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
 node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
-node tests/rules.test.mjs      # mô phỏng Rules: 74 tình huống quyền ghi
-cd tests && npm install && npm test   # 19 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+node tests/rules.test.mjs      # mô phỏng Rules: 84 tình huống quyền ghi
+cd tests && npm install && npm test   # 20 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
                                       #         deep-link, resilience, names, access, push,
                                       #         rate-limit, outbox, unread, read-receipts,
-                                      #         edit-history, moderator, search-deep, dist-smoke
+                                      #         edit-history, moderator, search-deep, dm,
+                                      #         dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):

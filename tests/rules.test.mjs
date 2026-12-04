@@ -237,6 +237,36 @@ test('activity: thiếu preview', false,
 test('activity: khách chưa đăng nhập', false,
   () => allowed(ACTIVITY, env(null, activity('u1'), null, { channelId: 'general' })));
 
+/* Tin nhắn riêng (DM): /userDms + /dmMessages */
+const DM_META = (extra = {}) => ({
+  dm: true, name: 'Mèo con', createdAt: NOW, members: { u1: true, u2: true }, ...extra
+});
+const USER_DM = RULES.userDms.$uid.$dmId;
+const DM_MSG = RULES.dmMessages.$dmId.$messageId;
+test('DM: mình tạo entry của mình (có mình trong members)', true,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META(), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+test('DM: mình tạo entry cho người kia (members đủ 2 người, !data.exists)', true,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META(), null, { uid: 'u2', dmId: 'dm-u1-u2' })));
+test('DM: ghi entry của người khác khi đã tồn tại', false,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META(), DM_META(), { uid: 'u2', dmId: 'dm-u1-u2' })));
+test('DM: entry không có mình trong members', false,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META({ members: { u2: true, u3: true } }), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+test('DM: không phải cờ dm', false,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META({ dm: false }), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+test('DM: khách chưa đăng nhập', false,
+  () => allowed(USER_DM, env(null, DM_META(), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+const dmEnv = (a, next, prev, vars, userDms) =>
+  ({ ...env(a, next, prev, vars), db: { ...DB, userDms } });
+test('DM: gửi tin vào dmMessages khi là thành viên', true,
+  () => allowed(DM_MSG, dmEnv(AUTH_U1, message('u1', 'Mèo con'), null, { dmId: 'dm-u1-u2', messageId: 'm1' }, { u1: { 'dm-u1-u2': DM_META() } })));
+test('DM: gửi tin vào dmMessages khi KHÔNG thành viên', false,
+  () => allowed(DM_MSG, dmEnv(AUTH_U2, message('u2', 'admin'), null, { dmId: 'dm-u1-u2', messageId: 'm1' }, { u1: { 'dm-u1-u2': DM_META() } })));
+test('DM: sửa tin của người khác trong dmMessages', false,
+  () => allowed(DM_MSG, dmEnv(AUTH_U2, message('u2', 'admin', { text: 'hack' }), { uid: 'u1', name: 'Mèo con', text: 'cũ', kind: 'message', timestamp: 1_700_000_000_000 }, { dmId: 'dm-u1-u2', messageId: 'm1' },
+    { u1: { 'dm-u1-u2': DM_META() }, u2: { 'dm-u1-u2': DM_META() } })));
+test('DM: không tạo dm dưới /channels', false,
+  () => allowed(RULES.channels.$channelId, env(AUTH_U1, { name: 'x', dm: true, members: { u1: true, u2: true } }, null, { channelId: 'dm-x' })));
+
 /* Chưa đăng nhập */
 test('khách gửi tin', false, () => allowed(MESSAGES, env(null, message('u1', 'Mèo con'), null, { messageId: 'm9' })));
 

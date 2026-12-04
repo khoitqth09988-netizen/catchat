@@ -229,6 +229,13 @@ function startRealtimeListeners(user, generation) {
     }, (error) => console.warn('Không tải được dấu đã xem:', error));
   }
 
+  // Tin nhắn riêng: /userDms/<uid> → gộp vào danh sách kênh.
+  const userDmsRef = database.ref(`userDms/${user.uid}`);
+  subscribe(userDmsRef, 'value', (snapshot) => {
+    if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+    if (typeof applyUserDms === 'function') applyUserDms(snapshot.val());
+  }, (error) => console.warn('Không tải được tin nhắn riêng:', error));
+
   subscribe(pinsRef, 'value', (snapshot) => {
     if (generation !== authGeneration) return;
     pins = snapshot.val() || {};

@@ -11,6 +11,7 @@ function channelNameFor(channelId) {
 function channelDescriptionFor(channelId) {
   if (channelId === 'general') return channels.general?.description || 'Nơi mọi người cùng trò chuyện';
   const entry = channels[channelId];
+  if (entry?.dm) return `Tin nhắn riêng với ${entry.name || 'thành viên'}`;
   return typeof entry?.description === 'string' && entry.description.trim() ? entry.description : 'Kênh cộng đồng';
 }
 
@@ -86,7 +87,9 @@ function renderChannelList() {
     button.dataset.channelId = id;
     button.setAttribute('aria-current', String(id === activeChannelId));
     button.title = unread ? `#${name} · có tin mới` : `#${name}`;
-    button.append(textElement('span', 'channel-mark', '#'), textElement('span', 'channel-name', name));
+    // DM hiện 💬 thay vì # để phân biệt với kênh công khai.
+    const mark = channels[id]?.dm ? '💬' : '#';
+    button.append(textElement('span', 'channel-mark', mark), textElement('span', 'channel-name', name));
     if (unread) {
       const dot = textElement('span', 'channel-unread');
       dot.setAttribute('aria-label', 'Có tin mới');
@@ -95,7 +98,7 @@ function renderChannelList() {
     channelFragment.appendChild(button);
     const option = document.createElement('option');
     option.value = id;
-    option.textContent = `# ${name}`;
+    option.textContent = channels[id]?.dm ? `💬 ${name}` : `# ${name}`;
     selectFragment.appendChild(option);
   });
   const announcementsOption = document.createElement('option');
@@ -119,12 +122,13 @@ function updateActiveChannelUI() {
     return;
   }
   const name = channelNameFor(activeChannelId);
+  const isDm = channels[activeChannelId]?.dm;
   els.channelTitle.textContent = name;
-  els.channelSymbol.textContent = '#';
+  els.channelSymbol.textContent = isDm ? '💬' : '#';
   els.channelMemberSummary.textContent = channelDescriptionFor(activeChannelId);
-  els.chatMessages.setAttribute('aria-label', `Tin nhắn trong kênh ${name}`);
-  els.messageInput.placeholder = `Nhắn tin trong #${name}...`;
-  els.chatEmptyState.querySelector('h3').textContent = `Bắt đầu trò chuyện tại #${name}`;
+  els.chatMessages.setAttribute('aria-label', isDm ? `Tin nhắn riêng với ${name}` : `Tin nhắn trong kênh ${name}`);
+  els.messageInput.placeholder = isDm ? `Nhắn riêng cho ${name}...` : `Nhắn tin trong #${name}...`;
+  els.chatEmptyState.querySelector('h3').textContent = isDm ? `Bắt đầu trò chuyện riêng với ${name}` : `Bắt đầu trò chuyện tại #${name}`;
   els.chatEmptyState.querySelector('p').textContent = channelDescriptionFor(activeChannelId);
   els.mobileChannelSelect.value = activeChannelId;
   $$('.channel-link[data-channel-id]', els.channelList).forEach((button) => {
@@ -143,6 +147,7 @@ const PROTECTED_CHANNEL_IDS = ['general', 'thong-bao'];
 function canDeleteChannel(channelId) {
   if (!channelId || PROTECTED_CHANNEL_IDS.includes(channelId)) return false;
   const entry = channels[channelId];
+  if (entry?.dm) return false; // tin riêng không “xoá kênh” như kênh công khai
   return Boolean(entry && typeof entry === 'object' && !entry.system);
 }
 
@@ -304,7 +309,12 @@ async function switchChannel(channelId, { skipConfirm = false, force = false } =
   if (currentUser?.uid !== requestedUser.uid || authGeneration !== requestedGeneration) return false;
   const user = requestedUser;
   const generation = requestedGeneration;
-  const ref = channelId === 'general' ? generalMessagesRef : database.ref(`channelMessages/${channelId}`);
+  // DM dùng node riêng /dmMessages — Rules chỉ cho thành viên đọc/ghi.
+  const ref = channelId === 'general'
+    ? generalMessagesRef
+    : channels[channelId]?.dm
+      ? database.ref(`dmMessages/${channelId}`)
+      : database.ref(`channelMessages/${channelId}`);
   if (!ref) return false;
   if (announcementMode) {
     announcementMode = false;

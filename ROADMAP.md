@@ -45,6 +45,7 @@
 | Lịch sử sửa tin nhắn | ✅ code (đợt 30) | `editHistory` JSON trong tin + panel bật/tắt ở nhãn “đã chỉnh sửa” |
 | Vai trò moderator | ✅ code (đợt 30) | `/moderators/<uid>`, xoá/ghim tin người khác, nút cấp ở tab admin |
 | Tìm kiếm đào sâu (tải thêm khi 0 kết quả) | ✅ code (đợt 30) | `maybeDeepenSearch` trong `messages.js`, harness `once()` tôn trọng endAt/limit |
+| Tin nhắn riêng (DM) | ✅ code (đợt 30) | `/userDms` + `/dmMessages`, `dms.js`, nút trong hồ sơ thành viên |
 
 ## 1. Đang có gì (không cần làm lại)
 

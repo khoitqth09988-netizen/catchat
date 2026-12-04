@@ -507,7 +507,10 @@ function renderMemberProfile() {
     });
   }
   if (!isSelf) {
-    addAction('Nhắn trong phòng chung', 'primary', 'chat', () => {
+    addAction('Nhắn tin riêng', 'primary', 'chat', () => {
+      void startDirectMessage(uid);
+    });
+    addAction('Nhắn trong phòng chung', '', 'chat', () => {
       closeMemberProfile();
       setWorkspaceView('chat');
       window.setTimeout(() => els.messageInput.focus({ preventScroll: true }), 80);

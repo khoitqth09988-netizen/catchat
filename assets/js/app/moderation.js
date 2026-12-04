@@ -242,11 +242,13 @@ function renderPinnedBanner() {
 
 function syncChannelChrome() {
   const locked = isChannelLocked(activeChannelId);
+  const isDmChannel = typeof isDirectMessage === 'function' && isDirectMessage(activeChannelId);
   const lockChip = $('#lockChip');
   const lockButton = $('#channelLockButton');
   if (lockChip) lockChip.hidden = !locked;
   if (lockButton) {
-    lockButton.hidden = !isAdmin;
+    // DM không khoá bằng /locks chung; nút dọn kênh cũng ẩn (tin riêng có Rules riêng).
+    lockButton.hidden = !isAdmin || isDmChannel;
     lockButton.classList.toggle('is-locked', locked);
     lockButton.title = locked ? 'Mở khoá kênh' : 'Khoá kênh (chỉ admin gửi được)';
     lockButton.setAttribute('aria-label', lockButton.title);
@@ -261,7 +263,9 @@ function syncChannelChrome() {
     deleteButton.title = deletable ? `Xoá #${channelNameFor(activeChannelId)}` : 'Kênh hệ thống không thể xoá';
     deleteButton.setAttribute('aria-label', deleteButton.title);
   }
-  els.appView.classList.toggle('channel-locked', locked);
+  // Nút dọn toàn bộ: ẩn trên DM (admin không phải thành viên → Rules chặn, và không nên dọn tin riêng).
+  if (els.clearChannelButton) els.clearChannelButton.hidden = !isAdmin || isDmChannel;
+  els.appView.classList.toggle('channel-locked', locked && !isDmChannel);
   renderPinnedBanner();
 }
 

@@ -83,7 +83,7 @@ const FIREBASE_STUB = `<script>
     }
   }
   class Ref {
-    constructor(p) { this.path = String(p).replace(/^\\/+|\\/+$/g, ''); }
+    constructor(p) { this.path = String(p ?? '').replace(/^\\/+|\\/+$/g, ''); }
     child(key) { return new Ref(this.path ? this.path + '/' + key : String(key)); }
     orderByChild(child) { return new Query(this.path, child); }
     limitToLast(n) { return new Query(this.path, null).limitToLast(n); }
@@ -107,7 +107,18 @@ const FIREBASE_STUB = `<script>
       return { remove: () => Promise.resolve(), set: () => Promise.resolve(), cancel: () => Promise.resolve() };
     }
     set(value) { setAt(this.path, value); return Promise.resolve(); }
-    update(value) { setAt(this.path, Object.assign({}, getAt(this.path) || {}, value)); return Promise.resolve(); }
+    update(value) {
+      // Multi-path update: khoá chứa “/” (vd. userDms/u1/dm-x) ghi từng nhánh.
+      const entries = value && typeof value === 'object' ? Object.entries(value) : [];
+      if (entries.some(([key]) => key.includes('/'))) {
+        for (const [key, val] of entries) {
+          setAt(this.path ? this.path + '/' + key : key, val);
+        }
+        return Promise.resolve();
+      }
+      setAt(this.path, Object.assign({}, getAt(this.path) || {}, value));
+      return Promise.resolve();
+    }
     remove() { setAt(this.path, null); return Promise.resolve(); }
     push(value) {
       const key = 'k' + Math.random().toString(36).slice(2, 8);

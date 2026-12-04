@@ -224,6 +224,8 @@ let lastChannelReadSyncAt = 0;
 
 function syncChannelReadMarker({ force = false } = {}) {
   if (!channelReadsRef || !currentUser || announcementMode) return Promise.resolve();
+  // DM không ghi /channelReads chung (node read công khai với mọi thành viên).
+  if (typeof isDirectMessage === 'function' && isDirectMessage(activeChannelId)) return Promise.resolve();
   if (!force && !messagesNearBottom()) return Promise.resolve();
   const now = Date.now();
   if (!force && now - lastChannelReadSyncAt < 3000) return Promise.resolve();
