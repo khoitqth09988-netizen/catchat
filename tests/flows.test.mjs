@@ -66,6 +66,51 @@ check('tin gửi gắn đúng uid', sent.at(-1)?.value?.uid, 'u1');
 check('gửi xong phải xoá ô soạn tin', input.value, '');
 check('gửi xong nút gửi tắt lại', $('#sendButton').disabled, true);
 
+/* ── 1b. Append nhanh khi tin mới tới (tryAppendNewMessage) ──
+   Harness không mô phỏng child_added từng nút, nên test drive thẳng:
+   dựng danh sách đầy đủ → thêm 1 tin vào Map + renderAllMessages(false, true)
+   → đúng đường fast-path (chỉ append 1 hàng). Sau đó so với dựng lại đầy đủ. */
+window.eval(`
+  messages.clear();
+  messages.set('a1', { uid: 'u1', name: 'admin', text: 'Một', kind: 'message', timestamp: Date.now() - 20000 });
+  messages.set('a2', { uid: 'u1', name: 'admin', text: 'Hai', kind: 'message', timestamp: Date.now() - 15000 });
+  renderAllMessages(true);
+`);
+await sleep(30);
+const rowsBase = $$('.message-row').length;
+check('dựng nền có 2 hàng', rowsBase, 2);
+window.eval(`
+  messages.set('a3', { uid: 'u1', name: 'admin', text: 'Ba', kind: 'message', timestamp: Date.now() });
+  renderAllMessages(false, true);
+`);
+await sleep(30);
+check('fast-path thêm đúng 1 hàng', $$('.message-row').length, rowsBase + 1);
+const lastRowFast = $$('.message-row').at(-1);
+check('tin mới là hàng cuối', lastRowFast.dataset.messageId, 'a3');
+check('gộp tin cùng tác giả trong 5 phút', lastRowFast.classList.contains('is-grouped'), true);
+const idsFast = $$('.message-row').map((row) => row.dataset.messageId);
+check('không trùng id hàng tin', new Set(idsFast).size, idsFast.length);
+// Dựng lại đầy đủ phải cho DOM y hệt (đếm hàng + gộp + id).
+window.eval('renderAllMessages(false)');
+check('render lại toàn bộ không đổi số hàng', $$('.message-row').length, rowsBase + 1);
+check('render lại giữ đúng id hàng cuối', $$('.message-row').at(-1).dataset.messageId, 'a3');
+check('render lại giữ đúng gộp tin', $$('.message-row').at(-1).classList.contains('is-grouped'), true);
+// Tin chèn vào GIỮA (sai thứ tự) → fast-path từ chối, dựng lại đầy đủ vẫn đúng.
+window.eval(`
+  messages.set('a0', { uid: 'u2', name: 'Mèo', text: 'Cũ hơn', kind: 'message', timestamp: Date.now() - 60000 });
+  renderAllMessages(false, true);
+`);
+await sleep(30);
+check('tin lỗi thứ tự vẫn hiện đủ', $$('.message-row').length, rowsBase + 2);
+check('tin cũ nhất đứng đầu', $$('.message-row')[0].dataset.messageId, 'a0');
+// Tìm kiếm đang bật → không append nhanh, vẫn đúng kết quả.
+window.eval('setMessageSearchOpen(true)');
+type($('#messageSearchInput'), 'Hai');
+await sleep(40);
+check('tìm kiếm vẫn lọc đúng sau fast-path', $('#messageSearchCount').textContent.trim(), '1 kết quả');
+window.eval('setMessageSearchOpen(false)');
+window.eval('messages.clear(); renderAllMessages(true);');
+
 /* ── 2. Trả lời tin nhắn ──────────────────────────────────── */
 window.eval(`
   messages.set('m1', { uid: 'u2', name: 'Mèo', text: 'ai đó ơi', kind: 'message', timestamp: Date.now() - 5000 });

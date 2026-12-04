@@ -41,7 +41,8 @@ assets/js/app/                 Lõi ứng dụng, nạp theo thứ tự bằng <
   channels.js                  Danh sách kênh, chuyển/tạo kênh, listener tin nhắn
   session.js                   setAdminState, phiên đăng nhập, presence, avatar
   message-format.js            Định dạng thời gian, nhãn ngày, nút trả lời
-  messages.js                  Reaction, render tin nhắn (gộp tin, mốc “Tin nhắn mới”),
+  messages.js            Reaction, render tin nhắn (gộp tin, mốc “Tin nhắn mới”,
+                               append nhanh cho tin mới — tryAppendNewMessage),
                                tải thêm lịch sử, tìm kiếm, ghim hiển thị
   composer.js                  Khung soạn tin, gửi tin, gửi thông báo
   message-actions.js           Xoá tin nhắn, dọn kênh
