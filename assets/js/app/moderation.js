@@ -16,6 +16,11 @@ function isMessageOwner(data) {
   return Boolean(currentUser && data && data.uid && data.uid === currentUser.uid);
 }
 
+/** Admin hoặc moderator: xoá/ghim tin người khác (moderator KHÔNG sửa nội dung tin ai). */
+function canModerateMessages() {
+  return Boolean(isAdmin || isModerator);
+}
+
 function canEditMessage(data) {
   if (!currentUser || !data) return false;
   if (isAdmin) return true;
@@ -27,7 +32,7 @@ function canEditMessage(data) {
 function canDeleteMessage(data) {
   if (!currentUser || !data) return false;
   if (data.kind === 'announcement') return isAdmin;
-  return isAdmin || isMessageOwner(data);
+  return canModerateMessages() || isMessageOwner(data);
 }
 
 function editWindowLabel(data) {
@@ -155,8 +160,8 @@ function applyLocalMessageEdit(messageId, nextText, history = null) {
 }
 
 async function togglePinMessage(messageId) {
-  if (!isAdmin || !pinsRef) {
-    toast('Chỉ quản trị viên được ghim tin nhắn.', 'error');
+  if (!canModerateMessages() || !pinsRef) {
+    toast('Chỉ quản trị viên hoặc moderator được ghim tin nhắn.', 'error');
     return;
   }
   const data = messageDataById(messageId);
@@ -368,6 +373,24 @@ async function logAdminAction(type, detail, targetUid = '') {
     });
   } catch (error) {
     console.warn('Không ghi được nhật ký quản trị:', error);
+  }
+}
+
+/** Admin cấp/thu hồi moderator: /moderators/<uid> = true | xoá nút. */
+async function setModerator(uid, grant) {
+  if (!isAdmin || !moderatorsRef || !currentUser || !uid) {
+    toast('Chỉ quản trị viên được cấp quyền moderator.', 'error');
+    return;
+  }
+  try {
+    if (grant) await moderatorsRef.child(uid).set(true);
+    else await moderatorsRef.child(uid).remove();
+    const name = memberDisplayName(uid, members[uid] || {}) || uid;
+    toast(grant ? `Đã cấp moderator cho ${name}.` : `Đã thu hồi moderator của ${name}.`, 'success');
+    void logAdminAction('moderator', `${grant ? 'Cấp' : 'Thu hồi'} moderator: ${name}`, uid);
+    renderAdminPanel();
+  } catch (error) {
+    showDatabaseError(error, 'Không đổi được vai trò moderator. Kiểm tra Rules /moderators.');
   }
 }
 

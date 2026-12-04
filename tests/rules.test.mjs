@@ -36,6 +36,7 @@ class Node {
 
 const DB = {
   admins: { admin1: true },
+  moderators: { mod1: true },
   members: {
     u1: { uid: 'u1', name: 'Mèo con' },
     u2: { uid: 'u2', name: 'admin' },
@@ -53,6 +54,7 @@ const auth = (uid, email) => ({ uid, token: { email, admin: false } });
 const AUTH_U1 = auth('u1', 'meo@x.vn');
 const AUTH_U2 = auth('u2', 'ke@x.vn');
 const AUTH_ADMIN = auth('admin1', 'admin@com.vn');
+const AUTH_MOD = auth('mod1', 'mod@x.vn');
 
 function evaluate(source, env) {
   let code = String(source);
@@ -137,6 +139,23 @@ test('lịch sử quá 4000 ký tự', false,
   () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: historyJson(8) }), DB.messages.m1, { messageId: 'm1' })));
 test('xoá tin của mình', true, () => allowed(MESSAGES, env(AUTH_U1, null, DB.messages.m1, { messageId: 'm1' })));
 test('xoá tin người khác', false, () => allowed(MESSAGES, env(AUTH_U2, null, DB.messages.m1, { messageId: 'm1' })));
+/* Moderator: xoá được tin người khác, KHÔNG ghi đè nội dung; admin cấp/thu hồi */
+const MODS = RULES.moderators.$uid;
+const MOD_PINS = RULES.pins;
+test('moderator xoá tin người khác', true,
+  () => allowed(MESSAGES, env(AUTH_MOD, null, DB.messages.m1, { messageId: 'm1' })));
+test('moderator ghi đè nội dung tin người khác', false,
+  () => allowed(MESSAGES, env(AUTH_MOD, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mod sửa' }), DB.messages.m1, { messageId: 'm1' })));
+test('moderator ghim được (ghim = ghi /pins)', true,
+  () => allowed(MOD_PINS, env(AUTH_MOD, { messageId: 'm1', name: 'x', text: 'y', by: 'mod1', at: NOW }, null, { channelId: 'general' })));
+test('thành viên tự cấp moderator cho mình', false,
+  () => allowed(MODS, env(AUTH_U1, true, null, { uid: 'u1' })));
+test('admin cấp moderator', true,
+  () => allowed(MODS, env(AUTH_ADMIN, true, null, { uid: 'u1' })));
+test('admin thu hồi moderator (xoá nút)', true,
+  () => allowed(MODS, env(AUTH_ADMIN, null, true, { uid: 'u1' })));
+test('moderator ghi giá trị khác true', false,
+  () => allowed(MODS, env(AUTH_ADMIN, 'yes', null, { uid: 'u1' })));
 test('thành viên đăng thông báo toàn máy chủ', false, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { kind: 'announcement', text: 'báo' }), null, { messageId: 'a9' })));
 test('admin đăng thông báo', true, () => allowed(MESSAGES, env(AUTH_ADMIN, message('admin1', 'Quản trị', { kind: 'announcement', text: 'báo' }), null, { messageId: 'a9' })));
 test('ảnh từ liên kết https', true, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { imageURL: 'https://example.com/a.png', imageName: 'Ảnh từ liên kết' }), null, { messageId: 'm9' })));

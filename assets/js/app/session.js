@@ -279,6 +279,18 @@ function startRealtimeListeners(user, generation) {
     setAdminState(computeIsAdmin());
     showDatabaseError(error, 'Không thể đọc quyền admin từ /admins. Hãy kiểm tra Firebase Rules.');
   });
+  // Danh sách moderator (admin cấp) — mình có phải không + nút cấp/thu hồi ở tab admin.
+  if (moderatorsRef) {
+    subscribe(moderatorsRef, 'value', (snapshot) => {
+      if (generation !== authGeneration) return;
+      moderators = snapshot.val() || {};
+      isModerator = moderators[user.uid] === true;
+    }, (error) => {
+      moderators = {};
+      isModerator = false;
+      console.warn('Không đọc được /moderators:', error);
+    });
+  }
   if (typeof user.getIdTokenResult === 'function') {
     user.getIdTokenResult(true).then((token) => {
       if (generation !== authGeneration) return;

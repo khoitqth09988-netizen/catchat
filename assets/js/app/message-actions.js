@@ -13,7 +13,7 @@ async function deleteMessage(messageId) {
   if (!targetRef) return;
   const confirm = await openConfirm({
     title: isAnnouncement ? 'Xóa thông báo này?' : 'Xóa tin nhắn này?',
-    description: isAdmin && !isMessageOwner(data)
+    description: canModerateMessages() && !isMessageOwner(data)
       ? 'Bạn đang xoá tin nhắn của thành viên khác. Nội dung sẽ biến mất với mọi người và không thể khôi phục.'
       : 'Tin nhắn sẽ biến mất với tất cả mọi người và không thể khôi phục.',
     acceptLabel: 'Xóa nội dung',
@@ -24,14 +24,14 @@ async function deleteMessage(messageId) {
   try {
     await targetRef.child(messageId).remove();
     await messageReactionsRef.child(messageId).remove().catch((error) => console.warn('Không dọn được reactions cũ:', error));
-    if (isAdmin && pinsRef && pins[activeChannelId]?.messageId === messageId) {
+    if (canModerateMessages() && pinsRef && pins[activeChannelId]?.messageId === messageId) {
       await pinsRef.child(activeChannelId).remove().catch((error) => console.warn('Không bỏ ghim được tin nhắn đã xoá:', error));
     }
     if (editingMessageId === messageId) { editingMessageId = null; editingDraft = ''; }
     toast(isAnnouncement ? 'Đã xóa thông báo.' : 'Đã xóa tin nhắn.', 'success');
     if (isAdmin) void logAdminAction('delete', `${isAnnouncement ? 'Xoá thông báo' : 'Xoá tin nhắn'} của ${data.name || 'thành viên'}: ${String(data.text || '[ảnh]').slice(0, 80)}`, data.uid || '');
   } catch (error) {
-    showDatabaseError(error, 'Không thể xóa nội dung. Firebase Rules phải cho phép chủ tin nhắn hoặc admin xoá.');
+    showDatabaseError(error, 'Không thể xóa nội dung. Firebase Rules phải cho phép chủ tin nhắn, moderator hoặc admin xoá.');
   }
 }
 

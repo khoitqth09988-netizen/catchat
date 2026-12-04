@@ -532,7 +532,7 @@ function makeMessageActions(id, { data = {}, isAnnouncement = false, isPinned = 
       isAnnouncement ? 'Sửa thông báo' : 'Sửa tin nhắn'
     ));
   }
-  if (isAdmin) {
+  if (canModerateMessages()) {
     menu.appendChild(menuItemFrom(
       makeMessageTool('pin', isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn', { pinMessage: id }),
       isPinned ? 'Bỏ ghim' : 'Ghim tin nhắn'

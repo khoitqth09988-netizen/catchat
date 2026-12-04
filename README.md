@@ -196,8 +196,15 @@ Mỗi tin nhắn có **một** nút `⋯` nằm ngay sau tên và giờ gửi. B
 | Lưu / Bỏ lưu | mọi thành viên |
 | Sao chép nội dung | mọi thành viên (từ hook `messageTools`) |
 | Sửa tin nhắn | chủ tin nhắn (hoặc admin) |
-| Ghim / Bỏ ghim | admin |
-| Xoá tin nhắn | chủ tin nhắn (hoặc admin) |
+| Ghim / Bỏ ghim | admin hoặc moderator |
+| Xoá tin nhắn | chủ tin nhắn, moderator hoặc admin |
+
+### Vai trò moderator
+
+Admin cấp/thu hồi bằng nút **khiên** trong tab Quản trị → danh sách thành viên
+(`/moderators/<uid> = true`, Rules chỉ admin ghi được). Moderator **được**: xoá tin
+người khác, ghim/bỏ ghim. Moderator **không được**: sửa nội dung tin ai, xoá thông báo,
+quản lý kênh/thành viên/khoá/mute, đăng thông báo — đó vẫn là admin.
 
 Hàng meta vì thế chỉ còn **tên → giờ → ⋯**: tên luôn sát avatar, không còn icon rời.
 Menu mở **ngay cạnh tin nhắn**: bên phải hàng tin nếu còn chỗ, hết chỗ thì sang bên trái,
@@ -751,11 +758,11 @@ node scripts/verify.mjs
 node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules tĩnh
 node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
 node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
-node tests/rules.test.mjs      # mô phỏng Rules: 67 tình huống quyền ghi
-cd tests && npm install && npm test   # 17 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+node tests/rules.test.mjs      # mô phỏng Rules: 74 tình huống quyền ghi
+cd tests && npm install && npm test   # 18 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
                                       #         deep-link, resilience, names, access, push,
                                       #         rate-limit, outbox, unread, read-receipts,
-                                      #         edit-history, dist-smoke
+                                      #         edit-history, moderator, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):

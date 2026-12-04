@@ -27,6 +27,17 @@ function makeMemberRow(uid, member, adminRow = false) {
       actions.appendChild(mutedTag);
     }
     if (uid !== currentUser?.uid) {
+      // Cấp/thu hồi moderator (chỉ admin thấy nút này — tab admin chỉ mở cho admin).
+      const isMod = Boolean(moderators[uid]);
+      const modButton = document.createElement('button');
+      modButton.type = 'button';
+      modButton.className = `admin-action${isMod ? ' unban' : ''}`;
+      modButton.dataset.memberAction = isMod ? 'revoke-moderator' : 'grant-moderator';
+      modButton.dataset.uid = uid;
+      modButton.title = isMod ? 'Thu hồi moderator' : 'Cấp moderator (xoá/ghim tin)';
+      modButton.setAttribute('aria-label', modButton.title);
+      modButton.appendChild(icon('shield'));
+      actions.appendChild(modButton);
       const muteButton = document.createElement('button');
       muteButton.type = 'button';
       muteButton.className = `admin-action${muted ? ' unban' : ''}`;

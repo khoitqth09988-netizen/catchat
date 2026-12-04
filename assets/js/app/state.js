@@ -60,6 +60,11 @@ let firebaseReady = false;
 let isSignUp = false;
 let currentUser = null;
 let isAdmin = false;
+/* Moderator: được xoá/ghim tin người khác, KHÔNG quản lý kênh/thành viên.
+   /moderators/<uid> = true do admin cấp. */
+let isModerator = false;
+let moderators = {};
+let moderatorsRef = null;
 let members = {};
 let memberEmails = {};
 let presence = {};
