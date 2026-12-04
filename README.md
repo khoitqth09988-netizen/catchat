@@ -82,6 +82,7 @@ assets/js/features/            Tính năng mở rộng, mỗi tính năng một 
   pwa.js                       Đăng ký Service Worker + manifest (cài như app)
   push.js                      Thông báo đẩy FCM: xin quyền, lưu token /pushTokens, bật/tắt
   outbox.js                    Hàng chờ ngoại tuyến: tin giữ ở localStorage, tự gửi khi có mạng
+  error-report.js              Báo lỗi uncaught → errorReportUrl (tắt mặc định)
   ui-mode.js                   Chọn giao diện theo thiết bị (chạy trước lần vẽ đầu)
   mobile-ui.js                 Thanh tab, ngăn kéo kênh, bảng cài đặt của giao diện mobile
   deep-link.js                 Lối tắt PWA: đọc ?view=chat|members|announcements (+ ?channel=) sau khi đăng nhập
@@ -773,11 +774,11 @@ node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules
 node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
 node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
 node tests/rules.test.mjs      # mô phỏng Rules: 84 tình huống quyền ghi
-cd tests && npm install && npm test   # 20 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+cd tests && npm install && npm test   # 21 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
                                       #         deep-link, resilience, names, access, push,
                                       #         rate-limit, outbox, unread, read-receipts,
                                       #         edit-history, moderator, search-deep, dm,
-                                      #         dist-smoke
+                                      #         error-report, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):
@@ -910,6 +911,29 @@ Mất mạng mà bấm **Enter** vẫn không mất tin:
   (không vượt rate limit 12/10s ở server), làm mới `timestamp` lúc gửi cho đúng Rules.
 - Chỉ gửi tin của **uid đang đăng nhập** — phiên khác vào không gửi thay, không lộ tin.
 - Ảnh *tải lên tệp* cần mạng: khi offline app giữ nguyên ô soạn và báo gửi lại sau.
+
+### Checklist “bật thật” trên Firebase Console
+
+Code đã sẵn sàng; các mục dưới đây **chỉ bấm tay ở Console** (CI không có quyền):
+
+| # | Việc | Ở đâu | Sau khi bật |
+|---|---|---|---|
+| 1 | **Dán Rules RTDB** | Console → Realtime Database → Rules → dán `database.rules.json` | Bảo vệ `/pushTokens`, `/rateViolations`, `/userDms`, `/dmMessages`, `/moderators`… |
+| 2 | **Dán Storage Rules** | Console → Storage → Rules → dán `storage.rules` | |
+| 3 | **Deploy Functions** | `cd functions && npm install && firebase deploy --only functions` | Rate limit server + FCM + xoá Auth + identity |
+| 4 | **App Check** | Console → App Check → đăng ký web (reCAPTCHA v3) → dán site key vào `config.js → appCheckSiteKey` → **Enforce** RTDB/Storage | Chặn bot/script lạ |
+| 5 | **VAPID + FCM** | Console → Cloud Messaging → Web Push certificates → dán `fcmVapidKey`; `enablePushNotifications: true`; deploy 2 hàm push | Thông báo đẩy (mục 3 đã deploy) |
+| 6 | **Backup RTDB** | Console → Realtime Database → Backups → **Enable scheduled backups** (hàng ngày/tuần, vùng lưu trữ) | Không cần code |
+| 7 | **Budget alert** | Console → Billing → Budgets → thêm ngân sách (vd 1–5 USD/tháng) → email cảnh báo 50%/90%/100% | Tránh hoá đơn surprise |
+| 8 | **(Tuỳ chọn) báo lỗi client** | Có endpoint HTTPS (Sentry tunnel/webhook) → `config.js → errorReportUrl` | Lỗi uncaught được POST tới đó; để trống = tắt |
+
+> Backup theo lịch và budget **không** nằm trong repo — Firebase yêu cầu chủ dự án xác minh Billing.
+
+### Báo lỗi client (`errorReportUrl`)
+
+Tắt mặc định. Khi có endpoint HTTPS: lắng nghe `error` / `unhandledrejection`, gộp ≤10 lỗi
+mỗi lần (giãn 2s, trần 20 lỗi/phút) rồi `POST` JSON `{ url, ua, ts, errors[] }`.
+Xem `assets/js/features/error-report.js` + `tests/error-report.test.mjs`.
 
 ### CI/CD
 

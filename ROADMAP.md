@@ -46,6 +46,7 @@
 | Vai trò moderator | ✅ code (đợt 30) | `/moderators/<uid>`, xoá/ghim tin người khác, nút cấp ở tab admin |
 | Tìm kiếm đào sâu (tải thêm khi 0 kết quả) | ✅ code (đợt 30) | `maybeDeepenSearch` trong `messages.js`, harness `once()` tôn trọng endAt/limit |
 | Tin nhắn riêng (DM) | ✅ code (đợt 30) | `/userDms` + `/dmMessages`, `dms.js`, nút trong hồ sơ thành viên |
+| Báo lỗi client + checklist Console | ✅ code (đợt 30) | `error-report.js` / `errorReportUrl`; README mục “bật thật” |
 
 ## 1. Đang có gì (không cần làm lại)
 

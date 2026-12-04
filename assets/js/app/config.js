@@ -44,7 +44,11 @@ const firebaseConfig = {
   //   2) fcmVapidKey: lấy ở Firebase Console → Cloud Messaging → Apps → Web → Web Push certificates
   // Kèm Cloud Function onChannelMessagePush / onGeneralMessagePush trong functions/.
   enablePushNotifications: false,
-  fcmVapidKey: ""
+  fcmVapidKey: "",
+  // Báo lỗi client (Sentry / webhook) — để trống thì TẮT hoàn toàn (không request nào).
+  // Dán HTTPS endpoint nhận POST JSON { url, ua, ts, errors[] } — ví dụ Sentry
+  // tunnel/proxy hoặc một webhook Slack/Đường riêng.
+  errorReportUrl: ""
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
