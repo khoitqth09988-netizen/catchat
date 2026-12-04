@@ -20,7 +20,6 @@ const waitFor = async (predicate, timeout = 4000) => {
 
 const { dom, window, doc, errors } = createApp();
 const $ = (selector) => doc.querySelector(selector);
-const $$ = (selector) => [...doc.querySelectorAll(selector)];
 await sleep(700);
 
 window.eval(`

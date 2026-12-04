@@ -745,10 +745,11 @@ node scripts/verify.mjs
 ```bash
 node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules tĩnh
 node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
-node tests/rules.test.mjs      # mô phỏng Rules: 53 tình huống quyền ghi
-cd tests && npm install && npm test   # 14 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
+node tests/rules.test.mjs      # mô phỏng Rules: 59 tình huống quyền ghi
+cd tests && npm install && npm test   # 15 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
                                       #         deep-link, resilience, names, access, push,
-                                      #         rate-limit, outbox, dist-smoke
+                                      #         rate-limit, outbox, unread, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):

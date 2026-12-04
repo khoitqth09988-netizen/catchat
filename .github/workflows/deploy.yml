@@ -50,9 +50,11 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: tests/package-lock.json
-      - name: Cài jsdom
+      - name: Cài jsdom + ESLint
         working-directory: tests
         run: npm ci
+      - name: ESLint (tests, scripts, functions, assets)
+        run: node scripts/eslint-run.mjs
       - name: Build dist/ (dist-smoke test bản bundle)
         run: node scripts/build.mjs
       - name: Mô phỏng Rules + cascade CSS mobile + smoke test jsdom

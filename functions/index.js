@@ -49,14 +49,11 @@ exports.deleteUserAccount = functions
       throw new functions.https.HttpsError('failed-precondition', 'Hạ quyền admin của thành viên này trước khi xoá.');
     }
 
-    let deleted = false;
     try {
       await admin.auth().deleteUser(uid);
-      deleted = true;
     } catch (error) {
-      if (error.code === 'auth/user-not-found') {
-        deleted = true;
-      } else {
+      // Đã xoá từ trước (client dọn trước) — coi như thành công.
+      if (error.code !== 'auth/user-not-found') {
         throw new functions.https.HttpsError('internal', `Không xoá được tài khoản Auth: ${error.message}`);
       }
     }

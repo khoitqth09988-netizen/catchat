@@ -137,49 +137,6 @@ const FIREBASE_STUB = `<script>
   };
 </script>`;
 
-function buildDom() {
-  let html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  html = html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i, '');
-  html = html.replace(/<link[^>]*fonts\.googleapis[^>]*>/gi, '');
-  html = html.replace(
-    /<script defer src="assets\/js\/app\/config\.js"><\/script>/,
-    `${FIREBASE_STUB}\n  <script defer src="assets/js/app/config.js"></script>`
-  );
-  // Inline cả script không defer (ui-mode.js chạy ngay trong <head>) để kiểm tra
-  // đúng đường tải trang thật.
-  html = html.replace(/<script(?: defer)? src="(assets\/js\/[^"]+)"><\/script>/g, (_, src) => {
-    const code = readFileSync(path.join(ROOT, src), 'utf8').replace(/<\/script>/g, '<\\/script>');
-    return `<script>/* ${src} */\n${code}\n</script>`;
-  });
-  html = html.replace(/<script[^>]*src="https?:[^"]*"[^>]*><\/script>/g, '');
-  html = html.replace(/<link rel="stylesheet" href="(assets\/css\/[^"]+)">/g, (_, href) => {
-    const css = readFileSync(path.join(ROOT, href), 'utf8');
-    return `<style>/* ${href} */\n${css}</style>`;
-  });
-
-  const virtualConsole = new VirtualConsole();
-  const consoleErrors = [];
-  virtualConsole.on('jsdomError', (error) => consoleErrors.push(String(error.message || error)));
-  virtualConsole.on('error', (...args) => consoleErrors.push(args.join(' ')));
-  const dom = new JSDOM(html, {
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
-    url: 'https://example.test/',
-    virtualConsole,
-    beforeParse(window) {
-      window.matchMedia = (query) => ({
-        matches: /hover: hover/.test(query), media: query,
-        addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}
-      });
-      window.scrollTo = () => {};
-      window.Element.prototype.scrollTo = () => {};
-      window.Element.prototype.scrollIntoView = () => {};
-      window.prompt = () => window.__promptAnswer ?? null;
-    }
-  });
-  return { dom, window: dom.window, doc: dom.window.document, errors: consoleErrors };
-}
-
 export function createApp({ url = 'https://example.test/', mobile = false, base = ROOT } = {}) {
   let html = readFileSync(path.join(base, 'index.html'), 'utf8');
   html = html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i, '');

@@ -93,7 +93,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* ── 3. Vượt hạn mức: người thường bị khoá nhưng KHÔNG bị xoá dữ liệu ─────── */
 {
-  const { dom, window, doc } = createApp({ url: 'https://example.test/' });
+  const { dom, window } = createApp({ url: 'https://example.test/' });
   await sleep(500);
   window.eval(`
     database.ref('members/u1').set({ uid: 'u1', name: 'admin', email: 'admin@com.vn' });

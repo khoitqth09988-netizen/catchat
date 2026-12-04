@@ -40,6 +40,7 @@
 | Push notification (FCM) — code + Rules + Function đã xong, chờ bật Console | ✅ code (đợt 30) | `assets/js/features/push.js`, `/pushTokens`, `functions/index.js` |
 | Hàng chờ gửi ngoại tuyến (outbox) | ✅ code (đợt 30) | `assets/js/features/outbox.js`: localStorage + tự gửi khi có mạng, giãn 1s/tin |
 | Chấm “tin mới” ở danh sách kênh | ✅ code (đợt 30) | `/channelActivity` + `isChannelUnread` trong `channels.js` |
+| ESLint (flat config) + CI | ✅ code (đợt 30) | `eslint.config.mjs`, `scripts/eslint-run.mjs`, job tests trong deploy.yml |
 
 ## 1. Đang có gì (không cần làm lại)
 
