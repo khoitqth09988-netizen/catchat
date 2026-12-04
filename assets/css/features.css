@@ -613,3 +613,33 @@ body[data-density="compact"] .app-view .message-bubble { line-height: 1.45; }
 }
 
 .directory-badge.name-tag { padding: 2px 7px; font-size: 9px; }
+
+/* ── Hàng chờ gửi ngoại tuyến (outbox) ─────────────────────────────────── */
+#outboxBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3, 8px);
+  margin: 0 0 8px;
+  padding: 7px 12px;
+  border: 1px dashed rgba(213, 118, 60, .55);
+  border-radius: var(--ds-radius-sm, 11px);
+  background: rgba(213, 118, 60, .12);
+  color: #e8c9a8;
+  font-size: var(--ds-text-xs, 10.5px);
+  font-weight: var(--ds-weight-medium, 650);
+  animation: field-in .2s var(--ease, ease) both;
+}
+#outboxBar[hidden] { display: none; }
+#outboxCount { flex: 1 1 auto; }
+#outboxClear {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: var(--ds-radius-pill, 999px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#outboxClear:hover { background: rgba(255, 255, 255, .08); }

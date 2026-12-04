@@ -37,6 +37,7 @@
 | Chuyển ghi tin nhắn sang Function (callable) | ⏳ P2 — cân nhắc nếu trigger chưa đủ; hiện trigger + App Check đã là nơi quyết định |
 | Tìm kiếm lịch sử, phân trang, DM, vai trò | ⏳ P1 |
 | Push notification (FCM) — code + Rules + Function đã xong, chờ bật Console | ✅ code (đợt 30) | `assets/js/features/push.js`, `/pushTokens`, `functions/index.js` |
+| Hàng chờ gửi ngoại tuyến (outbox) | ✅ code (đợt 30) | `assets/js/features/outbox.js`: localStorage + tự gửi khi có mạng, giãn 1s/tin |
 
 ## 1. Đang có gì (không cần làm lại)
 

@@ -188,6 +188,32 @@ async function sendMessage(event) {
       message.replyText = reply.text;
     }
     if (currentUser?.uid !== user.uid) throw new Error('Phiên đăng nhập đã thay đổi.');
+    // Mất kết nối: xếp vào hàng chờ cục bộ (sống sót qua tải lại trang) thay vì
+    // treo vô hạn trên await push(). Ảnh tải lên tệp cần mạng — giữ nguyên ô soạn.
+    if (!connectionIsOnline) {
+      if (imageFile) {
+        toast('Cần kết nối Internet để tải ảnh lên. Hãy gửi lại khi có mạng — nội dung vẫn còn trong ô soạn.', 'error');
+        return;
+      }
+      CatChat.outbox.enqueue({
+        uid: user.uid,
+        channelId: postingAnnouncement ? 'general' : activeChannelId,
+        kind: postingAnnouncement ? 'announcement' : 'message',
+        text,
+        ...(imageLink ? { imageURL: imageLink, imageName: 'Ảnh từ liên kết' } : {}),
+        ...(reply ? { replyTo: reply.id, replyName: reply.name, replyText: reply.text } : {})
+      });
+      els.messageInput.value = '';
+      clearReplyTarget();
+      clearPendingImage();
+      toast(
+        postingAnnouncement
+          ? 'Mất kết nối — thông báo đã vào hàng chờ, sẽ gửi khi có mạng.'
+          : 'Mất kết nối — tin nhắn đã vào hàng chờ, sẽ tự gửi khi có mạng.',
+        'info'
+      );
+      return;
+    }
     await targetRef.push(message);
     if (currentUser?.uid === user.uid) {
       els.messageInput.value = '';

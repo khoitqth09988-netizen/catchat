@@ -79,6 +79,7 @@ assets/js/features/            Tính năng mở rộng, mỗi tính năng một 
   cursor-fx.js                 Hiệu ứng con trỏ: di chuyển, bấm, cuộn (có công tắc Tắt/Nhẹ/Đầy đủ)
   pwa.js                       Đăng ký Service Worker + manifest (cài như app)
   push.js                      Thông báo đẩy FCM: xin quyền, lưu token /pushTokens, bật/tắt
+  outbox.js                    Hàng chờ ngoại tuyến: tin giữ ở localStorage, tự gửi khi có mạng
   ui-mode.js                   Chọn giao diện theo thiết bị (chạy trước lần vẽ đầu)
   mobile-ui.js                 Thanh tab, ngăn kéo kênh, bảng cài đặt của giao diện mobile
   deep-link.js                 Lối tắt PWA: đọc ?view=chat|members|announcements (+ ?channel=) sau khi đăng nhập
@@ -843,6 +844,19 @@ Sau đó trong app: **Cài đặt giao diện → “Thông báo đẩy”** (ho
 | `sw.js` (`notificationclick`) | Bấm thông báo → mở/focus app đúng `?view=` / `?channel=` |
 
 Không bật (để `false`) thì app không tải Messaging SDK, không xin quyền — y như trước.
+
+### Hàng chờ gửi ngoại tuyến (outbox)
+
+Mất mạng mà bấm **Enter** vẫn không mất tin:
+
+- Tin (kể cả thông báo admin, tin có ảnh *liên kết*) được xếp vào hàng chờ
+  `localStorage` (`catchat-outbox-v1`) — sống sót qua tải lại trang.
+- Dải “N tin chờ gửi” hiện trên khung soạn; có thể **Xoá hàng chờ** hoặc bấm
+  `Alt+K` → *Gửi ngay hàng chờ ngoại tuyến*.
+- Khi `.info/connected` báo có mạng: tự gửi lại **theo đúng thứ tự**, giãn 1 giây/tin
+  (không vượt rate limit 12/10s ở server), làm mới `timestamp` lúc gửi cho đúng Rules.
+- Chỉ gửi tin của **uid đang đăng nhập** — phiên khác vào không gửi thay, không lộ tin.
+- Ảnh *tải lên tệp* cần mạng: khi offline app giữ nguyên ô soạn và báo gửi lại sau.
 
 ### CI/CD
 
