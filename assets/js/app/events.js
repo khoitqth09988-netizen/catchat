@@ -464,6 +464,16 @@ function attachEvents() {
       void saveMessageEdit(editSave.dataset.editSave);
       return;
     }
+    const historyToggle = target.closest('.message-history-toggle');
+    if (historyToggle) {
+      const row = historyToggle.closest('.message-row');
+      const panel = row?.querySelector('.message-edit-history');
+      if (panel) {
+        panel.hidden = !panel.hidden;
+        historyToggle.setAttribute('aria-expanded', String(!panel.hidden));
+      }
+      return;
+    }
     const editCancel = target.closest('[data-edit-cancel]');
     if (editCancel) {
       cancelMessageEdit();

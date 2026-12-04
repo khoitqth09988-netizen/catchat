@@ -343,6 +343,28 @@ async function loadOlderMessages() {
   }
 }
 
+/** Panel lịch sử sửa (ẩn mặc định) — nút “đã chỉnh sửa” trong meta bật/tắt. */
+function makeEditHistoryPanel(editHistoryRaw) {
+  let entries = [];
+  try {
+    const parsed = JSON.parse(editHistoryRaw);
+    if (Array.isArray(parsed)) entries = parsed;
+  } catch (_) { /* JSON hỏng → không vẽ panel */ }
+  const panel = textElement('div', 'message-edit-history');
+  panel.hidden = true;
+  panel.setAttribute('aria-label', 'Lịch sử sửa tin nhắn');
+  if (!entries.length) return panel;
+  panel.appendChild(textElement('div', 'message-edit-history-title', 'Các bản trước đây:'));
+  for (const entry of entries.slice(-5)) {
+    const at = Number(entry?.at || 0);
+    const line = textElement('div', 'message-edit-history-item');
+    const stamp = textElement('time', '', at ? formatDateTime(at) : '');
+    line.append(stamp, textElement('span', '', String(entry?.text || '')));
+    panel.appendChild(line);
+  }
+  return panel;
+}
+
 function buildMessageNode(id, data, grouped = false) {
   const isAnnouncement = data.kind === 'announcement';
   const isMine = data.uid === currentUser?.uid;
@@ -395,7 +417,19 @@ function buildMessageNode(id, data, grouped = false) {
       meta.appendChild(badge);
     }
     meta.append(textElement('time', 'message-time', formatTime(time)));
-    if (editedLabel) meta.appendChild(textElement('span', 'message-edited', editedLabel));
+    if (editedLabel) {
+      // Có lịch sử sửa → nhãn thành nút bấm để mở/đóng danh sách bản cũ.
+      const hasHistory = Boolean(data.editHistory);
+      if (hasHistory) {
+        const toggle = textElement('button', 'message-edited message-history-toggle', editedLabel);
+        toggle.type = 'button';
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.title = 'Xem các bản đã sửa trước đây';
+        meta.appendChild(toggle);
+      } else {
+        meta.appendChild(textElement('span', 'message-edited', editedLabel));
+      }
+    }
     if (isPinned) meta.appendChild(textElement('span', 'message-edited', '· đã ghim'));
     meta.appendChild(makeMessageActions(id, { data, isPinned, canEditNow, canDeleteNow }));
     // Tên luôn nằm sát avatar ở dòng đầu; trích dẫn trả lời đặt DƯỚI tên
@@ -409,6 +443,10 @@ function buildMessageNode(id, data, grouped = false) {
       if (readBy.length) {
         content.appendChild(textElement('div', 'message-read-by', `Đã xem bởi ${readBy.join(', ')}`));
       }
+    }
+    // Lịch sử sửa (ẩn mặc định; nút “đã chỉnh sửa” trong meta bật/tắt).
+    if (data.editHistory) {
+      content.appendChild(makeEditHistoryPanel(data.editHistory));
     }
     const imageURL = safeImageUrl(data.imageURL || '');
     if (imageURL) {

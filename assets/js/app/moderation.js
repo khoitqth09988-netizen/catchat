@@ -97,11 +97,24 @@ async function saveMessageEdit(messageId = editingMessageId) {
   const targetRef = messageTargetRef(data);
   if (!targetRef) return;
   const nextText = text.slice(0, 800);
+  // Lưu bản cũ vào lịch sử sửa (JSON string để Rules chỉ cần kiểm tra độ dài).
+  const previousText = String(data.text || '');
+  let history = [];
   try {
-    await targetRef.child(messageId).update({ text: nextText, editedAt: currentTimestamp() });
+    const parsed = data.editHistory ? JSON.parse(data.editHistory) : [];
+    if (Array.isArray(parsed)) history = parsed;
+  } catch (_) { /* lịch sử hỏng → bắt đầu mới */ }
+  history.push({ text: previousText.slice(0, 800), at: currentTimestamp() });
+  if (history.length > 5) history = history.slice(-5);
+  try {
+    await targetRef.child(messageId).update({
+      text: nextText,
+      editedAt: currentTimestamp(),
+      editHistory: JSON.stringify(history)
+    });
     // Cập nhật ngay trên máy (optimistic): trước đây chỉ chờ listener child_changed,
     // nên nếu sự kiện đó không tới thì giao diện vẫn hiện nội dung cũ cho tới khi tải lại.
-    applyLocalMessageEdit(messageId, nextText);
+    applyLocalMessageEdit(messageId, nextText, history);
     editingMessageId = null;
     editingDraft = '';
     renderAllMessages(false);
@@ -121,11 +134,16 @@ async function saveMessageEdit(messageId = editingMessageId) {
  * `editedAt` dùng giờ máy để nhãn “đã chỉnh sửa” hiện ngay; khi listener trả về
  * giá trị server thì nó sẽ ghi đè bằng số chính xác.
  */
-function applyLocalMessageEdit(messageId, nextText) {
+function applyLocalMessageEdit(messageId, nextText, history = null) {
   const patch = (store) => {
     const current = store.get(messageId);
     if (!current) return;
-    store.set(messageId, { ...current, text: nextText, editedAt: Date.now() });
+    store.set(messageId, {
+      ...current,
+      text: nextText,
+      editedAt: Date.now(),
+      ...(history ? { editHistory: JSON.stringify(history) } : {})
+    });
   };
   patch(messages);
   patch(announcementMessages);

@@ -165,6 +165,8 @@ Tính năng lỗi được cô lập: `CatChat.features.failures()` ghi lại l�
 - **“Đã xem bởi …”**: khi bạn đang ở gần cuối kênh, app ghi `/channelReads/<kênh>/<uid>`
   (giãn ≥3 giây, Rules chỉ cho ghi mốc của chính mình). Dưới tin nhắn CỦA BẠN hiện danh sách
   người có mốc ≥ timestamp tin — cập nhật tại chỗ, không cuộn nhảy.
+- **Lịch sử sửa**: mỗi lần sửa tin, bản cũ được đẩy vào `editHistory` (JSON ≤4000 ký tự,
+  tối đa 5 bản). Nhãn *đã chỉnh sửa* thành nút bấm — bấm để xem các bản trước đây.
 - **Tải thêm lịch sử**: kênh chỉ nghe 100 tin gần nhất; nút “Tin nhắn cũ hơn” lật thêm 50 tin mỗi lần
   và giữ nguyên vị trí đang đọc.
 - **“Đang nhập…”**: ghi trạng thái gõ vào `/typing/<channelId>/<uid>` (tự hết hạn sau 7 giây,
@@ -749,11 +751,11 @@ node scripts/verify.mjs
 node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules tĩnh
 node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
 node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
-node tests/rules.test.mjs      # mô phỏng Rules: 64 tình huống quyền ghi
-cd tests && npm install && npm test   # 16 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+node tests/rules.test.mjs      # mô phỏng Rules: 67 tình huống quyền ghi
+cd tests && npm install && npm test   # 17 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
                                       #         deep-link, resilience, names, access, push,
                                       #         rate-limit, outbox, unread, read-receipts,
-                                      #         dist-smoke
+                                      #         edit-history, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):

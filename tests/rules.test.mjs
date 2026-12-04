@@ -127,6 +127,14 @@ test('timestamp lệch 2 phút (đồng hồ máy)', true, () => allowed(MESSAGE
 test('sửa nội dung, giữ timestamp', true, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới' }), DB.messages.m1, { messageId: 'm1' })));
 test('sửa tin người khác', false, () => allowed(MESSAGES, env(AUTH_U2, message('u2', 'admin', { timestamp: 1_700_000_000_000 }), DB.messages.m1, { messageId: 'm1' })));
 test('admin sửa tin người khác', true, () => allowed(MESSAGES, env(AUTH_ADMIN, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'admin sửa' }), DB.messages.m1, { messageId: 'm1' })));
+/* Lịch sử sửa: JSON string ≤4000 ký tự (Rules không dùng numChildren) */
+const historyJson = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ text: 'bản cũ '.repeat(100), at: NOW - i })));
+test('sửa kèm lịch sử JSON hợp lệ', true,
+  () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: JSON.stringify([{ text: 'cũ', at: NOW }]) }), DB.messages.m1, { messageId: 'm1' })));
+test('lịch sử không phải chuỗi', false,
+  () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: { text: 'cũ' } }), DB.messages.m1, { messageId: 'm1' })));
+test('lịch sử quá 4000 ký tự', false,
+  () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: historyJson(8) }), DB.messages.m1, { messageId: 'm1' })));
 test('xoá tin của mình', true, () => allowed(MESSAGES, env(AUTH_U1, null, DB.messages.m1, { messageId: 'm1' })));
 test('xoá tin người khác', false, () => allowed(MESSAGES, env(AUTH_U2, null, DB.messages.m1, { messageId: 'm1' })));
 test('thành viên đăng thông báo toàn máy chủ', false, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { kind: 'announcement', text: 'báo' }), null, { messageId: 'a9' })));
