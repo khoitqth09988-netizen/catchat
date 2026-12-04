@@ -141,6 +141,9 @@ window.eval(`
   messagesRef = database.ref('messages');
   activeChannelId = 'general';
   announcementMode = false;
+  // Test dựng currentUser bằng tay (không qua onAuthStateChanged) nên cờ kết nối
+  // chưa bao giờ được bật — mô phỏng đúng phiên đang ONLINE như người dùng thật.
+  connectionIsOnline = true;
 `);
 await window.eval('sendMessage({ preventDefault() {} })');
 await new Promise((resolve) => setTimeout(resolve, 200));

@@ -65,6 +65,22 @@ for (const shortcut of manifest.shortcuts || []) {
   dom.window.close();
 }
 
+/* ── ?view=chat&channel=k1 (đường của thông báo đẩy FCM) ───── */
+{
+  const { dom, window, doc } = createApp({ url: 'https://example.test/?view=chat&channel=k1' });
+  await sleep(600);
+  // Kênh phải tồn tại trong /channels trước khi switchChannel chấp nhận.
+  window.eval("database.ref('channels/k1').set({ name: 'k1', description: '' });");
+  await window.firebase.auth().signInWithEmailAndPassword('meo@com.vn', 'x');
+  const switched = await waitFor(() => window.eval('activeChannelId') === 'k1', 6000);
+  check('tham số channel phải chuyển sang đúng kênh', switched, true);
+  await waitFor(() => !window.location.search.includes('channel='), 4000);
+  check('xoá ?channel khỏi địa chỉ sau khi dùng', window.location.search.includes('channel='), false);
+  check('khung chat vẫn mở', doc.getElementById('chatPanel').hidden, false);
+  check('không có lỗi runtime', (window.__errors || []).length, 0);
+  dom.window.close();
+}
+
 /* ── ?view=không-hợp-lệ thì bỏ qua, không lỗi ─────────────── */
 {
   const { dom, window, doc } = createApp({ url: 'https://example.test/?view=xyz' });

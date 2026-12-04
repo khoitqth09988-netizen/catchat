@@ -12,6 +12,7 @@
 | Emulator (auth 9099, database 9000, storage 9199, functions 5001, hosting 5000, UI 4000) | ✅ xong | `firebase.json → emulators` |
 | `storage.rules` + khai báo `storage` trong `firebase.json` | ✅ xong (cần dán vào Console) | `storage.rules` |
 | CI kiểm tra tĩnh + deploy hosting tuỳ chọn | ✅ xong | `.github/workflows/deploy.yml`, `scripts/verify.mjs` |
+| Build step: bundle 49 JS + 20 CSS → dist/ có hash | ✅ xong (đợt 30) | `scripts/build.mjs`, `firebase.json public=dist`, `tests/dist-smoke.test.mjs` |
 | Bịt lỗ hổng `name` / `timestamp` / `adminLog` trong Rules | ✅ xong (JSON mới ở chat) | `database.rules.json` |
 | PWA: manifest, icon, Service Worker network-first, cache-bust theo `VERSION` | ✅ xong | `manifest.webmanifest`, `sw.js`, `assets/js/features/pwa.js` |
 | Menu ⋯ gộp Trả lời / Lưu / Sao chép / Sửa / Ghim / Xoá | ✅ xong | `assets/js/app/messages.js`, `chat-pro.css` |
@@ -33,8 +34,19 @@
 | Ngăn kéo mobile: bấm kênh luôn đóng, lớp mờ không thể kẹt | ✅ xong (đợt 27) | `assets/js/app/mobile-ui.js`, `assets/css/mobile-app.css` |
 | Tên “admin” dùng chung + nhãn “Quản trị”/“Thành viên” theo uid thật | ✅ xong (đợt 27, **cần dán Rules mới**) | `assets/js/features/{name-guard,admin-badges}.js`, `database.rules.json` |
 | App Check **enforce** cho RTDB + Storage | ⏳ việc trong Console (xem `SECURITY.md` §2) |
-| Rate limit thật ở Functions, chuyển ghi tin nhắn sang Function | ⏳ P1 |
-| Tìm kiếm lịch sử, phân trang, push notification, DM, vai trò | ⏳ P1 |
+| Rate limit thật ở Functions | ✅ trigger `enforce*MessageRate` (đợt 30) — giữ ghi trực tiếp cho mượt, server xoá tin vượt 12/10s |
+| Chuyển ghi tin nhắn sang Function (callable) | ⏳ P2 — cân nhắc nếu trigger chưa đủ; hiện trigger + App Check đã là nơi quyết định |
+| Tìm kiếm lịch sử, phân trang, DM, vai trò | ⏳ P1 |
+| Push notification (FCM) — code + Rules + Function đã xong, chờ bật Console | ✅ code (đợt 30) | `assets/js/features/push.js`, `/pushTokens`, `functions/index.js` |
+| Hàng chờ gửi ngoại tuyến (outbox) | ✅ code (đợt 30) | `assets/js/features/outbox.js`: localStorage + tự gửi khi có mạng, giãn 1s/tin |
+| Chấm “tin mới” ở danh sách kênh | ✅ code (đợt 30) | `/channelActivity` + `isChannelUnread` trong `channels.js` |
+| ESLint (flat config) + CI | ✅ code (đợt 30) | `eslint.config.mjs`, `scripts/eslint-run.mjs`, job tests trong deploy.yml |
+| Biết “đã xem” (read receipt) | ✅ code (đợt 30) | `/channelReads/<kênh>/<uid>` + nhãn `Đã xem bởi …` dưới tin mình |
+| Lịch sử sửa tin nhắn | ✅ code (đợt 30) | `editHistory` JSON trong tin + panel bật/tắt ở nhãn “đã chỉnh sửa” |
+| Vai trò moderator | ✅ code (đợt 30) | `/moderators/<uid>`, xoá/ghim tin người khác, nút cấp ở tab admin |
+| Tìm kiếm đào sâu (tải thêm khi 0 kết quả) | ✅ code (đợt 30) | `maybeDeepenSearch` trong `messages.js`, harness `once()` tôn trọng endAt/limit |
+| Tin nhắn riêng (DM) | ✅ code (đợt 30) | `/userDms` + `/dmMessages`, `dms.js`, nút trong hồ sơ thành viên |
+| Báo lỗi client + checklist Console | ✅ code (đợt 30) | `error-report.js` / `errorReportUrl`; README mục “bật thật” |
 
 ## 1. Đang có gì (không cần làm lại)
 
@@ -121,7 +133,9 @@ sang Cloud Functions (callable + trigger), client chỉ gửi ý định.
 2. ~~`storage.rules`~~ — **đã xong**; còn **enforce App Check** trong Console (bước tay, 15 phút).
 3. ~~Bịt 3 lỗ hổng Rules ở §2.1~~ — **đã xong ở mức Rules** (tên/timestamp/adminLog append-only);
    bước còn lại là chuyển ghi tin nhắn sang Function để chống spam ở phía server (2–3 ngày).
-4. Push notification (PWA đã xong phần cài đặt + cache; còn FCM) (1 ngày).
+4. ~~Push notification~~ — **code xong (đợt 30)**: `push.js` + `/pushTokens` Rules + hai Function
+   `onChannelMessagePush`/`onGeneralMessagePush` + SW `notificationclick`. Còn bước tay:
+   deploy Functions, lấy VAPID key, đặt `enablePushNotifications` + `fcmVapidKey` trong `config.js`.
 5. Tìm kiếm + phân trang lịch sử (BigQuery sync) (2–3 ngày).
 6. DM + tệp đính kèm + vai trò chi tiết (1 tuần).
 

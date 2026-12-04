@@ -67,7 +67,7 @@ check('class ui-desktop được gắn', boot(desktop).root.classList.values.has
 
 /* detect() phải dùng được với một window khác (không chỉ window hiện tại). */
 function windowless(env) {
-  const { api } = boot(env);
+  boot(env);
   return {
     innerWidth: env.width,
     navigator: { maxTouchPoints: env.touchPoints },

@@ -16,6 +16,11 @@ function isMessageOwner(data) {
   return Boolean(currentUser && data && data.uid && data.uid === currentUser.uid);
 }
 
+/** Admin hoặc moderator: xoá/ghim tin người khác (moderator KHÔNG sửa nội dung tin ai). */
+function canModerateMessages() {
+  return Boolean(isAdmin || isModerator);
+}
+
 function canEditMessage(data) {
   if (!currentUser || !data) return false;
   if (isAdmin) return true;
@@ -27,7 +32,7 @@ function canEditMessage(data) {
 function canDeleteMessage(data) {
   if (!currentUser || !data) return false;
   if (data.kind === 'announcement') return isAdmin;
-  return isAdmin || isMessageOwner(data);
+  return canModerateMessages() || isMessageOwner(data);
 }
 
 function editWindowLabel(data) {
@@ -97,11 +102,24 @@ async function saveMessageEdit(messageId = editingMessageId) {
   const targetRef = messageTargetRef(data);
   if (!targetRef) return;
   const nextText = text.slice(0, 800);
+  // Lưu bản cũ vào lịch sử sửa (JSON string để Rules chỉ cần kiểm tra độ dài).
+  const previousText = String(data.text || '');
+  let history = [];
   try {
-    await targetRef.child(messageId).update({ text: nextText, editedAt: currentTimestamp() });
+    const parsed = data.editHistory ? JSON.parse(data.editHistory) : [];
+    if (Array.isArray(parsed)) history = parsed;
+  } catch (_) { /* lịch sử hỏng → bắt đầu mới */ }
+  history.push({ text: previousText.slice(0, 800), at: currentTimestamp() });
+  if (history.length > 5) history = history.slice(-5);
+  try {
+    await targetRef.child(messageId).update({
+      text: nextText,
+      editedAt: currentTimestamp(),
+      editHistory: JSON.stringify(history)
+    });
     // Cập nhật ngay trên máy (optimistic): trước đây chỉ chờ listener child_changed,
     // nên nếu sự kiện đó không tới thì giao diện vẫn hiện nội dung cũ cho tới khi tải lại.
-    applyLocalMessageEdit(messageId, nextText);
+    applyLocalMessageEdit(messageId, nextText, history);
     editingMessageId = null;
     editingDraft = '';
     renderAllMessages(false);
@@ -121,11 +139,16 @@ async function saveMessageEdit(messageId = editingMessageId) {
  * `editedAt` dùng giờ máy để nhãn “đã chỉnh sửa” hiện ngay; khi listener trả về
  * giá trị server thì nó sẽ ghi đè bằng số chính xác.
  */
-function applyLocalMessageEdit(messageId, nextText) {
+function applyLocalMessageEdit(messageId, nextText, history = null) {
   const patch = (store) => {
     const current = store.get(messageId);
     if (!current) return;
-    store.set(messageId, { ...current, text: nextText, editedAt: Date.now() });
+    store.set(messageId, {
+      ...current,
+      text: nextText,
+      editedAt: Date.now(),
+      ...(history ? { editHistory: JSON.stringify(history) } : {})
+    });
   };
   patch(messages);
   patch(announcementMessages);
@@ -137,8 +160,8 @@ function applyLocalMessageEdit(messageId, nextText) {
 }
 
 async function togglePinMessage(messageId) {
-  if (!isAdmin || !pinsRef) {
-    toast('Chỉ quản trị viên được ghim tin nhắn.', 'error');
+  if (!canModerateMessages() || !pinsRef) {
+    toast('Chỉ quản trị viên hoặc moderator được ghim tin nhắn.', 'error');
     return;
   }
   const data = messageDataById(messageId);
@@ -219,11 +242,13 @@ function renderPinnedBanner() {
 
 function syncChannelChrome() {
   const locked = isChannelLocked(activeChannelId);
+  const isDmChannel = typeof isDirectMessage === 'function' && isDirectMessage(activeChannelId);
   const lockChip = $('#lockChip');
   const lockButton = $('#channelLockButton');
   if (lockChip) lockChip.hidden = !locked;
   if (lockButton) {
-    lockButton.hidden = !isAdmin;
+    // DM không khoá bằng /locks chung; nút dọn kênh cũng ẩn (tin riêng có Rules riêng).
+    lockButton.hidden = !isAdmin || isDmChannel;
     lockButton.classList.toggle('is-locked', locked);
     lockButton.title = locked ? 'Mở khoá kênh' : 'Khoá kênh (chỉ admin gửi được)';
     lockButton.setAttribute('aria-label', lockButton.title);
@@ -238,7 +263,9 @@ function syncChannelChrome() {
     deleteButton.title = deletable ? `Xoá #${channelNameFor(activeChannelId)}` : 'Kênh hệ thống không thể xoá';
     deleteButton.setAttribute('aria-label', deleteButton.title);
   }
-  els.appView.classList.toggle('channel-locked', locked);
+  // Nút dọn toàn bộ: ẩn trên DM (admin không phải thành viên → Rules chặn, và không nên dọn tin riêng).
+  if (els.clearChannelButton) els.clearChannelButton.hidden = !isAdmin || isDmChannel;
+  els.appView.classList.toggle('channel-locked', locked && !isDmChannel);
   renderPinnedBanner();
 }
 
@@ -350,6 +377,24 @@ async function logAdminAction(type, detail, targetUid = '') {
     });
   } catch (error) {
     console.warn('Không ghi được nhật ký quản trị:', error);
+  }
+}
+
+/** Admin cấp/thu hồi moderator: /moderators/<uid> = true | xoá nút. */
+async function setModerator(uid, grant) {
+  if (!isAdmin || !moderatorsRef || !currentUser || !uid) {
+    toast('Chỉ quản trị viên được cấp quyền moderator.', 'error');
+    return;
+  }
+  try {
+    if (grant) await moderatorsRef.child(uid).set(true);
+    else await moderatorsRef.child(uid).remove();
+    const name = memberDisplayName(uid, members[uid] || {}) || uid;
+    toast(grant ? `Đã cấp moderator cho ${name}.` : `Đã thu hồi moderator của ${name}.`, 'success');
+    void logAdminAction('moderator', `${grant ? 'Cấp' : 'Thu hồi'} moderator: ${name}`, uid);
+    renderAdminPanel();
+  } catch (error) {
+    showDatabaseError(error, 'Không đổi được vai trò moderator. Kiểm tra Rules /moderators.');
   }
 }
 

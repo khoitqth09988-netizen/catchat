@@ -82,7 +82,7 @@ for (const icon of manifest.icons || []) {
 const sw = read('sw.js');
 if (!/const VERSION = 'catchat-v\d+'/.test(sw)) fail('sw.js thiếu hằng VERSION dạng catchat-vN (dùng để xoá cache cũ)');
 if (!/self\.addEventListener\('fetch'/.test(sw)) fail('sw.js không có fetch handler');
-for (const url of (sw.match(/const CORE = \[([\s\S]*?)\];/) || [, ''])[1].matchAll(/'\.\/([^']+)'/g)) {
+for (const url of (sw.match(/const CORE = \[([\s\S]*?)\];/) || [null, ''])[1].matchAll(/'\.\/([^']+)'/g)) {
   const rel = url[1];
   if (rel && !rel.endsWith('/') && !existsSync(path.join(root, rel))) fail(`sw.js precache tệp không tồn tại: ${rel}`);
 }

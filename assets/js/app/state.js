@@ -60,6 +60,11 @@ let firebaseReady = false;
 let isSignUp = false;
 let currentUser = null;
 let isAdmin = false;
+/* Moderator: được xoá/ghim tin người khác, KHÔNG quản lý kênh/thành viên.
+   /moderators/<uid> = true do admin cấp. */
+let isModerator = false;
+let moderators = {};
+let moderatorsRef = null;
 let members = {};
 let memberEmails = {};
 let presence = {};
@@ -70,6 +75,14 @@ let locks = {};
 let adminLogEntries = [];
 let muteDurationMinutes = 1440;
 let channels = {};
+/* Hoạt động mới nhất mỗi kênh (/channelActivity) + mốc đã đọc của tôi (localStorage).
+   Dùng cho chấm “tin mới” ở danh sách kênh — xem channels.js (isChannelUnread). */
+let channelActivity = {};
+let channelActivityRef = null;
+/* Mốc “đã xem” theo từng kênh của từng người (/channelReads/<channel>/<uid>).
+   Dùng cho nhãn “Đã xem bởi …” dưới tin nhắn của mình. */
+let channelReadsByUser = {};
+let channelReadsRef = null;
 let activeChannelId = 'general';
 let messages = new Map();
 let announcementMessages = new Map();

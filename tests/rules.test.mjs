@@ -36,6 +36,7 @@ class Node {
 
 const DB = {
   admins: { admin1: true },
+  moderators: { mod1: true },
   members: {
     u1: { uid: 'u1', name: 'Mèo con' },
     u2: { uid: 'u2', name: 'admin' },
@@ -53,6 +54,7 @@ const auth = (uid, email) => ({ uid, token: { email, admin: false } });
 const AUTH_U1 = auth('u1', 'meo@x.vn');
 const AUTH_U2 = auth('u2', 'ke@x.vn');
 const AUTH_ADMIN = auth('admin1', 'admin@com.vn');
+const AUTH_MOD = auth('mod1', 'mod@x.vn');
 
 function evaluate(source, env) {
   let code = String(source);
@@ -127,8 +129,33 @@ test('timestamp lệch 2 phút (đồng hồ máy)', true, () => allowed(MESSAGE
 test('sửa nội dung, giữ timestamp', true, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới' }), DB.messages.m1, { messageId: 'm1' })));
 test('sửa tin người khác', false, () => allowed(MESSAGES, env(AUTH_U2, message('u2', 'admin', { timestamp: 1_700_000_000_000 }), DB.messages.m1, { messageId: 'm1' })));
 test('admin sửa tin người khác', true, () => allowed(MESSAGES, env(AUTH_ADMIN, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'admin sửa' }), DB.messages.m1, { messageId: 'm1' })));
+/* Lịch sử sửa: JSON string ≤4000 ký tự (Rules không dùng numChildren) */
+const historyJson = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ text: 'bản cũ '.repeat(100), at: NOW - i })));
+test('sửa kèm lịch sử JSON hợp lệ', true,
+  () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: JSON.stringify([{ text: 'cũ', at: NOW }]) }), DB.messages.m1, { messageId: 'm1' })));
+test('lịch sử không phải chuỗi', false,
+  () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: { text: 'cũ' } }), DB.messages.m1, { messageId: 'm1' })));
+test('lịch sử quá 4000 ký tự', false,
+  () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mới', editHistory: historyJson(8) }), DB.messages.m1, { messageId: 'm1' })));
 test('xoá tin của mình', true, () => allowed(MESSAGES, env(AUTH_U1, null, DB.messages.m1, { messageId: 'm1' })));
 test('xoá tin người khác', false, () => allowed(MESSAGES, env(AUTH_U2, null, DB.messages.m1, { messageId: 'm1' })));
+/* Moderator: xoá được tin người khác, KHÔNG ghi đè nội dung; admin cấp/thu hồi */
+const MODS = RULES.moderators.$uid;
+const MOD_PINS = RULES.pins;
+test('moderator xoá tin người khác', true,
+  () => allowed(MESSAGES, env(AUTH_MOD, null, DB.messages.m1, { messageId: 'm1' })));
+test('moderator ghi đè nội dung tin người khác', false,
+  () => allowed(MESSAGES, env(AUTH_MOD, message('u1', 'Mèo con', { timestamp: 1_700_000_000_000, text: 'mod sửa' }), DB.messages.m1, { messageId: 'm1' })));
+test('moderator ghim được (ghim = ghi /pins)', true,
+  () => allowed(MOD_PINS, env(AUTH_MOD, { messageId: 'm1', name: 'x', text: 'y', by: 'mod1', at: NOW }, null, { channelId: 'general' })));
+test('thành viên tự cấp moderator cho mình', false,
+  () => allowed(MODS, env(AUTH_U1, true, null, { uid: 'u1' })));
+test('admin cấp moderator', true,
+  () => allowed(MODS, env(AUTH_ADMIN, true, null, { uid: 'u1' })));
+test('admin thu hồi moderator (xoá nút)', true,
+  () => allowed(MODS, env(AUTH_ADMIN, null, true, { uid: 'u1' })));
+test('moderator ghi giá trị khác true', false,
+  () => allowed(MODS, env(AUTH_ADMIN, 'yes', null, { uid: 'u1' })));
 test('thành viên đăng thông báo toàn máy chủ', false, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { kind: 'announcement', text: 'báo' }), null, { messageId: 'a9' })));
 test('admin đăng thông báo', true, () => allowed(MESSAGES, env(AUTH_ADMIN, message('admin1', 'Quản trị', { kind: 'announcement', text: 'báo' }), null, { messageId: 'a9' })));
 test('ảnh từ liên kết https', true, () => allowed(MESSAGES, env(AUTH_U1, message('u1', 'Mèo con', { imageURL: 'https://example.com/a.png', imageName: 'Ảnh từ liên kết' }), null, { messageId: 'm9' })));
@@ -145,6 +172,100 @@ test('nhật ký: mạo adminUid', false, () => allowed(LOG, env(AUTH_ADMIN, { t
 test('nhật ký: xoá mục cũ', false, () => allowed(LOG, env(AUTH_ADMIN, null, DB.adminLog.log1, { entryId: 'log1' })));
 test('nhật ký: sửa mục cũ', false, () => allowed(LOG, env(AUTH_ADMIN, DB.adminLog.log1, DB.adminLog.log1, { entryId: 'log1' })));
 test('nhật ký: người thường thêm', false, () => allowed(LOG, env(AUTH_U1, { type: 'edit', detail: 'x', adminUid: 'u1', timestamp: NOW }, null, { entryId: 'log9' })));
+
+/* Token thông báo đẩy: chỉ chủ sở hữu ghi/xoá được của mình */
+const PUSH = RULES.pushTokens.$uid.$tokenKey;
+const PUSH_UID = RULES.pushTokens.$uid;
+const pushToken = (extra = {}) => ({ token: 'eXaMpLeToKeN' + 'a'.repeat(30), at: NOW, platform: 'web', ...extra });
+test('push: chủ sở hữu lưu token hợp lệ', true,
+  () => allowed(PUSH, env(AUTH_U1, pushToken(), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: ghi token cho uid khác', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken(), null, { uid: 'u2', tokenKey: 'k1' })));
+test('push: token thiếu trường at', false,
+  () => allowed(PUSH, env(AUTH_U1, { token: 'eXaMpLeToKeN' + 'a'.repeat(30), platform: 'web' }, null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: token quá dài', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken({ token: 't'.repeat(4097) }), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: token không phải chuỗi', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken({ token: 12345 }), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: at tương lai quá 5 giây', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken({ at: NOW + 60_000 }), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: chủ sở hữu xoá một token', true,
+  () => allowed(PUSH, env(AUTH_U1, null, pushToken(), { uid: 'u1', tokenKey: 'k1' })));
+test('push: người khác xoá token của mình', false,
+  () => allowed(PUSH, env(AUTH_U2, null, pushToken(), { uid: 'u1', tokenKey: 'k1' })));
+test('push: chủ sở hữu xoá cả nhánh token', true,
+  () => allowed(PUSH_UID, env(AUTH_U1, null, { k1: pushToken() }, { uid: 'u1' })));
+test('push: người thường không ghi rác vào nhánh của người khác', false,
+  () => allowed(PUSH_UID, env(AUTH_U2, 'rác', null, { uid: 'u1' })));
+test('push: admin không ghi được token thay người khác', false,
+  () => allowed(PUSH, env(AUTH_ADMIN, pushToken(), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: khách chưa đăng nhập', false,
+  () => allowed(PUSH, env(null, pushToken(), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: chủ sở hữu đọc được token của mình', true,
+  () => evaluate(PUSH_UID['.read'], env(AUTH_U1, null, null, { uid: 'u1' })));
+test('push: người khác không đọc được token', false,
+  () => evaluate(PUSH_UID['.read'], env(AUTH_U2, null, null, { uid: 'u1' })));
+test('push: gốc node token không công khai', true,
+  () => evaluate(RULES.pushTokens['.read'], env(AUTH_U1, null, null, {})) === false);
+
+/* Đã xem (read receipt) — chỉ ghi được mốc của chính mình */
+const READS = RULES.channelReads.$channelId.$uid;
+test('read: tự ghi mốc đã xem kênh chung', true,
+  () => allowed(READS, env(AUTH_U1, NOW, null, { channelId: 'general', uid: 'u1' })));
+test('read: ghi mốc cho người khác', false,
+  () => allowed(READS, env(AUTH_U1, NOW, null, { channelId: 'general', uid: 'u2' })));
+test('read: mốc không phải số', false,
+  () => allowed(READS, env(AUTH_U1, 'x', null, { channelId: 'general', uid: 'u1' })));
+test('read: mốc tương lai', false,
+  () => allowed(READS, env(AUTH_U1, NOW + 60_000, null, { channelId: 'general', uid: 'u1' })));
+test('read: khách chưa đăng nhập', false,
+  () => allowed(READS, env(null, NOW, null, { channelId: 'general', uid: 'u1' })));
+
+/* Hoạt động kênh (chấm tin mới) — chỉ ghi được của mình, đúng kênh */
+const ACTIVITY = RULES.channelActivity.$channelId;
+const activity = (uid, extra = {}) => ({ at: NOW, uid, preview: 'xin chào', ...extra });
+test('activity: gửi hoạt động của mình đúng kênh', true,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u1'), null, { channelId: 'general' })));
+test('activity: mạo uid khác', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u2'), null, { channelId: 'general' })));
+test('activity: at tương lai', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u1', { at: NOW + 60_000 }), null, { channelId: 'general' })));
+test('activity: preview quá dài', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, activity('u1', { preview: 'x'.repeat(81) }), null, { channelId: 'general' })));
+test('activity: thiếu preview', false,
+  () => allowed(ACTIVITY, env(AUTH_U1, { at: NOW, uid: 'u1' }, null, { channelId: 'general' })));
+test('activity: khách chưa đăng nhập', false,
+  () => allowed(ACTIVITY, env(null, activity('u1'), null, { channelId: 'general' })));
+
+/* Tin nhắn riêng (DM): /userDms + /dmMessages */
+const DM_META = (extra = {}) => ({
+  dm: true, name: 'Mèo con', createdAt: NOW, members: { u1: true, u2: true }, ...extra
+});
+const USER_DM = RULES.userDms.$uid.$dmId;
+const DM_MSG = RULES.dmMessages.$dmId.$messageId;
+test('DM: mình tạo entry của mình (có mình trong members)', true,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META(), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+test('DM: mình tạo entry cho người kia (members đủ 2 người, !data.exists)', true,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META(), null, { uid: 'u2', dmId: 'dm-u1-u2' })));
+test('DM: ghi entry của người khác khi đã tồn tại', false,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META(), DM_META(), { uid: 'u2', dmId: 'dm-u1-u2' })));
+test('DM: entry không có mình trong members', false,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META({ members: { u2: true, u3: true } }), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+test('DM: không phải cờ dm', false,
+  () => allowed(USER_DM, env(AUTH_U1, DM_META({ dm: false }), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+test('DM: khách chưa đăng nhập', false,
+  () => allowed(USER_DM, env(null, DM_META(), null, { uid: 'u1', dmId: 'dm-u1-u2' })));
+const dmEnv = (a, next, prev, vars, userDms) =>
+  ({ ...env(a, next, prev, vars), db: { ...DB, userDms } });
+test('DM: gửi tin vào dmMessages khi là thành viên', true,
+  () => allowed(DM_MSG, dmEnv(AUTH_U1, message('u1', 'Mèo con'), null, { dmId: 'dm-u1-u2', messageId: 'm1' }, { u1: { 'dm-u1-u2': DM_META() } })));
+test('DM: gửi tin vào dmMessages khi KHÔNG thành viên', false,
+  () => allowed(DM_MSG, dmEnv(AUTH_U2, message('u2', 'admin'), null, { dmId: 'dm-u1-u2', messageId: 'm1' }, { u1: { 'dm-u1-u2': DM_META() } })));
+test('DM: sửa tin của người khác trong dmMessages', false,
+  () => allowed(DM_MSG, dmEnv(AUTH_U2, message('u2', 'admin', { text: 'hack' }), { uid: 'u1', name: 'Mèo con', text: 'cũ', kind: 'message', timestamp: 1_700_000_000_000 }, { dmId: 'dm-u1-u2', messageId: 'm1' },
+    { u1: { 'dm-u1-u2': DM_META() }, u2: { 'dm-u1-u2': DM_META() } })));
+test('DM: không tạo dm dưới /channels', false,
+  () => allowed(RULES.channels.$channelId, env(AUTH_U1, { name: 'x', dm: true, members: { u1: true, u2: true } }, null, { channelId: 'dm-x' })));
 
 /* Chưa đăng nhập */
 test('khách gửi tin', false, () => allowed(MESSAGES, env(null, message('u1', 'Mèo con'), null, { messageId: 'm9' })));

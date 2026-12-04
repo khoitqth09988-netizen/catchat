@@ -37,7 +37,18 @@ const firebaseConfig = {
   enableIdentityFunction: false,
   // Một thiết bị/IP được tạo tối đa bao nhiêu tài khoản trước khi bị khoá toàn bộ.
   maxAccountsPerIdentity: 2,
-  functionsRegion: "us-central1"
+  functionsRegion: "us-central1",
+  // Thông báo đẩy (FCM) — tắt mặc định để không tải SDK/xin quyền khi chưa cần.
+  // Bật cả HAI mục sau thì tính năng mới hoạt động:
+  //   1) enablePushNotifications: true
+  //   2) fcmVapidKey: lấy ở Firebase Console → Cloud Messaging → Apps → Web → Web Push certificates
+  // Kèm Cloud Function onChannelMessagePush / onGeneralMessagePush trong functions/.
+  enablePushNotifications: false,
+  fcmVapidKey: "",
+  // Báo lỗi client (Sentry / webhook) — để trống thì TẮT hoàn toàn (không request nào).
+  // Dán HTTPS endpoint nhận POST JSON { url, ua, ts, errors[] } — ví dụ Sentry
+  // tunnel/proxy hoặc một webhook Slack/Đường riêng.
+  errorReportUrl: ""
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);

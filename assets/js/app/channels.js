@@ -11,7 +11,64 @@ function channelNameFor(channelId) {
 function channelDescriptionFor(channelId) {
   if (channelId === 'general') return channels.general?.description || 'Nơi mọi người cùng trò chuyện';
   const entry = channels[channelId];
+  if (entry?.dm) return `Tin nhắn riêng với ${entry.name || 'thành viên'}`;
   return typeof entry?.description === 'string' && entry.description.trim() ? entry.description : 'Kênh cộng đồng';
+}
+
+/* ── Chấm “tin mới” ở danh sách kênh ──────────────────────────────────────
+   /channelActivity/<id> = { at, uid, preview } do người gửi ghi kèm lúc gửi
+   (một listener cho MỌI kênh — không cần nghe từng kênh). Mốc đã đọc lưu ở
+   localStorage theo thiết bị; tự đánh dấu khi chuyển kênh. */
+const CHANNEL_READ_KEY = 'catchat-channel-read-v1';
+let channelReads = {};
+// Nạp mốc đã đọc sau khi `channelReads` khởi tạo (tránh TDZ).
+loadChannelReads();
+
+function loadChannelReads() {
+  try {
+    const raw = localStorage.getItem(CHANNEL_READ_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    channelReads = parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    channelReads = {};
+  }
+}
+
+function saveChannelReads() {
+  try { localStorage.setItem(CHANNEL_READ_KEY, JSON.stringify(channelReads)); } catch (_) { /* hết dung lượng */ }
+}
+
+function markChannelRead(channelId) {
+  if (!channelId) return;
+  channelReads[channelId] = Date.now();
+  saveChannelReads();
+}
+
+function isChannelUnread(channelId) {
+  if (!channelId || !currentUser) return false;
+  // Đang xem kênh này → không còn “mới”.
+  if (channelId === activeChannelId && !announcementMode) return false;
+  const activity = channelActivity[channelId];
+  if (!activity || typeof activity !== 'object') return false;
+  const at = Number(activity.at || 0);
+  if (!at) return false;
+  // Tin của chính mình không tự báo unread.
+  if (activity.uid && activity.uid === currentUser.uid) return false;
+  return at > Number(channelReads[channelId] || 0);
+}
+
+/** Ghi hoạt động mới nhất của kênh (gọi sau khi gửi tin thành công). */
+async function writeChannelActivity(channelId, uid, text) {
+  if (!channelActivityRef || !channelId || !uid) return;
+  try {
+    await channelActivityRef.child(channelId).set({
+      at: firebase.database.ServerValue.TIMESTAMP,
+      uid: String(uid),
+      preview: String(text || '[Ảnh đính kèm]').slice(0, 80)
+    });
+  } catch (error) {
+    console.warn('Không ghi được hoạt động kênh:', error);
+  }
 }
 
 function renderChannelList() {
@@ -23,17 +80,25 @@ function renderChannelList() {
   const selectFragment = document.createDocumentFragment();
   entries.forEach(([id]) => {
     const name = channelNameFor(id);
+    const unread = isChannelUnread(id);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `channel-link${id === activeChannelId ? ' active' : ''}`;
     button.dataset.channelId = id;
     button.setAttribute('aria-current', String(id === activeChannelId));
-    button.title = `#${name}`;
-    button.append(textElement('span', 'channel-mark', '#'), textElement('span', 'channel-name', name));
+    button.title = unread ? `#${name} · có tin mới` : `#${name}`;
+    // DM hiện 💬 thay vì # để phân biệt với kênh công khai.
+    const mark = channels[id]?.dm ? '💬' : '#';
+    button.append(textElement('span', 'channel-mark', mark), textElement('span', 'channel-name', name));
+    if (unread) {
+      const dot = textElement('span', 'channel-unread');
+      dot.setAttribute('aria-label', 'Có tin mới');
+      button.appendChild(dot);
+    }
     channelFragment.appendChild(button);
     const option = document.createElement('option');
     option.value = id;
-    option.textContent = `# ${name}`;
+    option.textContent = channels[id]?.dm ? `💬 ${name}` : `# ${name}`;
     selectFragment.appendChild(option);
   });
   const announcementsOption = document.createElement('option');
@@ -57,12 +122,13 @@ function updateActiveChannelUI() {
     return;
   }
   const name = channelNameFor(activeChannelId);
+  const isDm = channels[activeChannelId]?.dm;
   els.channelTitle.textContent = name;
-  els.channelSymbol.textContent = '#';
+  els.channelSymbol.textContent = isDm ? '💬' : '#';
   els.channelMemberSummary.textContent = channelDescriptionFor(activeChannelId);
-  els.chatMessages.setAttribute('aria-label', `Tin nhắn trong kênh ${name}`);
-  els.messageInput.placeholder = `Nhắn tin trong #${name}...`;
-  els.chatEmptyState.querySelector('h3').textContent = `Bắt đầu trò chuyện tại #${name}`;
+  els.chatMessages.setAttribute('aria-label', isDm ? `Tin nhắn riêng với ${name}` : `Tin nhắn trong kênh ${name}`);
+  els.messageInput.placeholder = isDm ? `Nhắn riêng cho ${name}...` : `Nhắn tin trong #${name}...`;
+  els.chatEmptyState.querySelector('h3').textContent = isDm ? `Bắt đầu trò chuyện riêng với ${name}` : `Bắt đầu trò chuyện tại #${name}`;
   els.chatEmptyState.querySelector('p').textContent = channelDescriptionFor(activeChannelId);
   els.mobileChannelSelect.value = activeChannelId;
   $$('.channel-link[data-channel-id]', els.channelList).forEach((button) => {
@@ -81,6 +147,7 @@ const PROTECTED_CHANNEL_IDS = ['general', 'thong-bao'];
 function canDeleteChannel(channelId) {
   if (!channelId || PROTECTED_CHANNEL_IDS.includes(channelId)) return false;
   const entry = channels[channelId];
+  if (entry?.dm) return false; // tin riêng không “xoá kênh” như kênh công khai
   return Boolean(entry && typeof entry === 'object' && !entry.system);
 }
 
@@ -242,7 +309,12 @@ async function switchChannel(channelId, { skipConfirm = false, force = false } =
   if (currentUser?.uid !== requestedUser.uid || authGeneration !== requestedGeneration) return false;
   const user = requestedUser;
   const generation = requestedGeneration;
-  const ref = channelId === 'general' ? generalMessagesRef : database.ref(`channelMessages/${channelId}`);
+  // DM dùng node riêng /dmMessages — Rules chỉ cho thành viên đọc/ghi.
+  const ref = channelId === 'general'
+    ? generalMessagesRef
+    : channels[channelId]?.dm
+      ? database.ref(`dmMessages/${channelId}`)
+      : database.ref(`channelMessages/${channelId}`);
   if (!ref) return false;
   if (announcementMode) {
     announcementMode = false;
@@ -251,8 +323,12 @@ async function switchChannel(channelId, { skipConfirm = false, force = false } =
     els.appView.classList.remove('announcement-focus');
   }
   stopChannelRealtime();
+  const previousChannelId = activeChannelId;
   const channelRun = ++channelGeneration;
   activeChannelId = channelId;
+  // Rời kênh cũ → đánh dấu đã đọc; vào kênh mới → mốc đọc lúc vào.
+  if (previousChannelId && previousChannelId !== channelId) markChannelRead(previousChannelId);
+  markChannelRead(channelId);
   messagesRef = ref;
   messages.clear();
   hasOlderMessages = false;
@@ -272,6 +348,7 @@ async function switchChannel(channelId, { skipConfirm = false, force = false } =
   updateActiveChannelUI();
   syncChannelChrome();
   renderAllMessages(false);
+  void syncChannelReadMarker({ force: true });
   updateAnnouncementBanner();
   await startChannelMessageListeners(user, generation, channelId, channelRun, ref);
   CatChat.features.run('channelChanged', channelId);
@@ -295,6 +372,8 @@ async function startChannelMessageListeners(user, generation, channelId, channel
     renderAdminPanel();
     syncReactionListeners(generation, channelRun);
     subscribe(messageQuery, 'child_added', (child) => {
+      // Đang ở cuối kênh khi tin tới → cập nhật mốc “đã xem” (giãn 3s).
+      if (messagesNearBottom()) void syncChannelReadMarker();
       if (!isCurrent()) return;
       const isNew = !messages.has(child.key);
       messages.set(child.key, child.val() || {});

@@ -302,6 +302,8 @@ function attachEvents() {
   els.messageSearchInput.addEventListener('input', () => {
     messageSearchQuery = els.messageSearchInput.value.trim();
     renderAllMessages(true);
+    // Chưa khớp tin nào đã tải → tự lật thêm lịch sử rồi tìm lại.
+    void maybeDeepenSearch();
   });
   els.messageSearchInput.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') setMessageSearchOpen(false);
@@ -363,6 +365,8 @@ function attachEvents() {
     if (action === 'mute') void manageMute(button.dataset.uid, true);
     else if (action === 'unmute') void manageMute(button.dataset.uid, false);
     else if (action === 'delete-account') void CatChat.accountDeletion?.deleteMember(button.dataset.uid);
+    else if (action === 'grant-moderator') void setModerator(button.dataset.uid, true);
+    else if (action === 'revoke-moderator') void setModerator(button.dataset.uid, false);
     else void manageBan(button.dataset.uid, action === 'ban');
   });
   $('#adminOverviewTabButton').addEventListener('click', () => switchAdminTab('overview'));
@@ -464,6 +468,16 @@ function attachEvents() {
       void saveMessageEdit(editSave.dataset.editSave);
       return;
     }
+    const historyToggle = target.closest('.message-history-toggle');
+    if (historyToggle) {
+      const row = historyToggle.closest('.message-row');
+      const panel = row?.querySelector('.message-edit-history');
+      if (panel) {
+        panel.hidden = !panel.hidden;
+        historyToggle.setAttribute('aria-expanded', String(!panel.hidden));
+      }
+      return;
+    }
     const editCancel = target.closest('[data-edit-cancel]');
     if (editCancel) {
       cancelMessageEdit();
@@ -561,10 +575,13 @@ async function initializeFirebase() {
     generalMessagesRef = database.ref('messages');
     messagesRef = generalMessagesRef;
     channelsRef = database.ref('channels');
+    channelActivityRef = database.ref('channelActivity');
+    channelReadsRef = database.ref('channelReads');
     membersRef = database.ref('members');
     memberEmailsRef = database.ref('memberEmails');
     presenceRef = database.ref('presence');
     adminsRef = database.ref('admins');
+    moderatorsRef = database.ref('moderators');
     bansRef = database.ref('bans');
     mutesRef = database.ref('mutes');
     adminLogRef = database.ref('adminLog');

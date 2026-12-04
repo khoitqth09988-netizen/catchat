@@ -118,6 +118,9 @@ function handleAuthState(user) {
   closeChannelDialog();
   closeThemeDialog();
   currentUser = user || null;
+  // Báo cho tính năng mở rộng biết phiên đổi (đăng ký token đẩy, dọn token của phiên trước…).
+  // Lỗi của một tính năng không được chặn luồng đăng nhập/đăng xuất.
+  try { CatChat.features.run('authChanged', user); } catch (_) { /* features-core đã nuốt lỗi handler */ }
   if (previousUid !== (currentUser?.uid || null)) els.messageInput.value = '';
   updateMessageComposer();
   setAdminState(false);
@@ -208,6 +211,31 @@ function startRealtimeListeners(user, generation) {
     } else updateActiveChannelUI();
   }, (error) => showDatabaseError(error, 'Không thể tải danh sách kênh trong /channels.'));
 
+  // Chấm “tin mới” ở danh sách kênh: một listener nhẹ cho mọi kênh (at/uid/preview).
+  if (channelActivityRef) {
+    subscribe(channelActivityRef, 'value', (snapshot) => {
+      if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+      channelActivity = snapshot.val() || {};
+      renderChannelList();
+    }, (error) => console.warn('Không tải được hoạt động kênh:', error));
+  }
+
+  // Mốc “đã xem” theo kênh của từng người → nhãn dưới tin nhắn của mình.
+  if (channelReadsRef) {
+    subscribe(channelReadsRef, 'value', (snapshot) => {
+      if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+      channelReadsByUser = snapshot.val() || {};
+      refreshReadByLabels();
+    }, (error) => console.warn('Không tải được dấu đã xem:', error));
+  }
+
+  // Tin nhắn riêng: /userDms/<uid> → gộp vào danh sách kênh.
+  const userDmsRef = database.ref(`userDms/${user.uid}`);
+  subscribe(userDmsRef, 'value', (snapshot) => {
+    if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+    if (typeof applyUserDms === 'function') applyUserDms(snapshot.val());
+  }, (error) => console.warn('Không tải được tin nhắn riêng:', error));
+
   subscribe(pinsRef, 'value', (snapshot) => {
     if (generation !== authGeneration) return;
     pins = snapshot.val() || {};
@@ -258,6 +286,18 @@ function startRealtimeListeners(user, generation) {
     setAdminState(computeIsAdmin());
     showDatabaseError(error, 'Không thể đọc quyền admin từ /admins. Hãy kiểm tra Firebase Rules.');
   });
+  // Danh sách moderator (admin cấp) — mình có phải không + nút cấp/thu hồi ở tab admin.
+  if (moderatorsRef) {
+    subscribe(moderatorsRef, 'value', (snapshot) => {
+      if (generation !== authGeneration) return;
+      moderators = snapshot.val() || {};
+      isModerator = moderators[user.uid] === true;
+    }, (error) => {
+      moderators = {};
+      isModerator = false;
+      console.warn('Không đọc được /moderators:', error);
+    });
+  }
   if (typeof user.getIdTokenResult === 'function') {
     user.getIdTokenResult(true).then((token) => {
       if (generation !== authGeneration) return;

@@ -214,6 +214,59 @@ function markFeedRead() {
   unreadMessageCount = 0;
   lastReadTimestamp = Date.now();
   syncUnreadPill();
+  void syncChannelReadMarker();
+}
+
+/* ── “Đã xem” (read receipt) ──────────────────────────────────────────────
+   Ghi /channelReads/<kênh>/<uid> = timestamp khi đang ở gần cuối kênh
+   (giãn ≥3 giây). Nhãn “Đã xem bởi …” hiện dưới tin nhắn CỦA MÌNH. */
+let lastChannelReadSyncAt = 0;
+
+function syncChannelReadMarker({ force = false } = {}) {
+  if (!channelReadsRef || !currentUser || announcementMode) return Promise.resolve();
+  // DM không ghi /channelReads chung (node read công khai với mọi thành viên).
+  if (typeof isDirectMessage === 'function' && isDirectMessage(activeChannelId)) return Promise.resolve();
+  if (!force && !messagesNearBottom()) return Promise.resolve();
+  const now = Date.now();
+  if (!force && now - lastChannelReadSyncAt < 3000) return Promise.resolve();
+  lastChannelReadSyncAt = now;
+  return channelReadsRef
+    .child(`${activeChannelId}/${currentUser.uid}`)
+    .set(firebase.database.ServerValue.TIMESTAMP)
+    .catch(() => { /* offline / Rules thiếu node — nhãn “đã xem” chỉ là bổ sung */ });
+}
+
+/** Danh sách người ĐÃ xem tin này (loại trừ người gửi tin). */
+function readersForMessage(data) {
+  if (!data || !currentUser) return [];
+  const time = timestampOf(data);
+  const reads = channelReadsByUser[activeChannelId] || {};
+  return Object.entries(reads)
+    .filter(([uid, at]) => uid !== data.uid && Number(at) >= time && members[uid])
+    .map(([uid]) => members[uid]?.name || uid);
+}
+
+/** Cập nhật nhãn “Đã xem” tại chỗ (không vẽ lại toàn bộ → không nhảy cuộn). */
+function refreshReadByLabels() {
+  if (!currentUser) return;
+  for (const row of $$('.message-row', els.chatMessages)) {
+    const data = messages.get(row.dataset.messageId);
+    if (!data) continue;
+    const readBy = data.uid === currentUser.uid && data.kind !== 'announcement'
+      ? readersForMessage(data)
+      : [];
+    let label = row.querySelector('.message-read-by');
+    if (readBy.length) {
+      const text = `Đã xem bởi ${readBy.join(', ')}`;
+      if (!label) {
+        label = textElement('div', 'message-read-by');
+        row.querySelector('.message-content')?.appendChild(label);
+      }
+      if (label.textContent !== text) label.textContent = text;
+    } else if (label) {
+      label.remove();
+    }
+  }
 }
 
 function buildSkeletonRow(index = 0) {
@@ -263,17 +316,17 @@ function syncOlderButton() {
 }
 
 async function loadOlderMessages() {
-  if (isLoadingOlderMessages || !hasOlderMessages || !messagesRef || !currentUser) return;
+  if (isLoadingOlderMessages || !hasOlderMessages || !messagesRef || !currentUser) return 0;
   const oldest = oldestLoadedTimestamp();
-  if (!oldest) return;
+  if (!oldest) return 0;
   isLoadingOlderMessages = true;
   syncOlderButton();
   const area = els.chatMessages;
   const previousHeight = area.scrollHeight;
   const previousTop = area.scrollTop;
+  let added = 0;
   try {
     const snapshot = await messagesRef.orderByChild('timestamp').endAt(oldest - 1).limitToLast(50).once('value');
-    let added = 0;
     snapshot.forEach((child) => {
       if (messages.has(child.key)) return;
       messages.set(child.key, child.val() || {});
@@ -290,6 +343,74 @@ async function loadOlderMessages() {
     isLoadingOlderMessages = false;
     syncOlderButton();
   }
+  return added;
+}
+
+/* ── Tìm kiếm đào sâu ──────────────────────────────────────────────────────
+   Khi từ khóa chưa khớp tin nào ĐÃ tải và vẫn còn lịch sử bên dưới, tự lật
+   thêm từng lô 50 tin (tối đa ~1000) rồi vẽ lại — thay vì kẹt ở “100 tin gần nhất”. */
+let searchDeepenToken = 0;
+let searchDeepening = false;
+const SEARCH_DEEPEN_MAX_BATCHES = 20;
+
+function searchHasMatch(query) {
+  const q = String(query || '').trim().toLocaleLowerCase('vi');
+  if (!q) return true;
+  for (const data of messages.values()) {
+    if (!data) continue;
+    const hay = `${data.name || ''} ${data.text || ''} ${data.imageName || ''}`.toLocaleLowerCase('vi');
+    if (hay.includes(q)) return true;
+  }
+  return false;
+}
+
+async function maybeDeepenSearch() {
+  const query = messageSearchQuery.trim();
+  if (!query || announcementMode || searchDeepening) return;
+  if (searchHasMatch(query)) return;
+  const token = ++searchDeepenToken;
+  searchDeepening = true;
+  try {
+    for (let batch = 0; batch < SEARCH_DEEPEN_MAX_BATCHES; batch += 1) {
+      if (token !== searchDeepenToken || messageSearchQuery.trim() !== query) return;
+      if (!hasOlderMessages) break;
+      els.messageSearchCount.textContent = `Đang tìm trong lịch sử… (${messages.size} tin)`;
+      const before = messages.size;
+      const added = await loadOlderMessages();
+      if (token !== searchDeepenToken || messageSearchQuery.trim() !== query) return;
+      if (added === 0 && messages.size === before) {
+        // Có thể đang có lượt tải khác — chờ nhẹ rồi thử tiếp (vẫn tôn trọng max batch).
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        continue;
+      }
+      if (searchHasMatch(query)) break;
+    }
+  } finally {
+    searchDeepening = false;
+    if (token === searchDeepenToken && messageSearchQuery.trim() === query) renderAllMessages(false);
+  }
+}
+
+/** Panel lịch sử sửa (ẩn mặc định) — nút “đã chỉnh sửa” trong meta bật/tắt. */
+function makeEditHistoryPanel(editHistoryRaw) {
+  let entries = [];
+  try {
+    const parsed = JSON.parse(editHistoryRaw);
+    if (Array.isArray(parsed)) entries = parsed;
+  } catch (_) { /* JSON hỏng → không vẽ panel */ }
+  const panel = textElement('div', 'message-edit-history');
+  panel.hidden = true;
+  panel.setAttribute('aria-label', 'Lịch sử sửa tin nhắn');
+  if (!entries.length) return panel;
+  panel.appendChild(textElement('div', 'message-edit-history-title', 'Các bản trước đây:'));
+  for (const entry of entries.slice(-5)) {
+    const at = Number(entry?.at || 0);
+    const line = textElement('div', 'message-edit-history-item');
+    const stamp = textElement('time', '', at ? formatDateTime(at) : '');
+    line.append(stamp, textElement('span', '', String(entry?.text || '')));
+    panel.appendChild(line);
+  }
+  return panel;
 }
 
 function buildMessageNode(id, data, grouped = false) {
@@ -344,7 +465,19 @@ function buildMessageNode(id, data, grouped = false) {
       meta.appendChild(badge);
     }
     meta.append(textElement('time', 'message-time', formatTime(time)));
-    if (editedLabel) meta.appendChild(textElement('span', 'message-edited', editedLabel));
+    if (editedLabel) {
+      // Có lịch sử sửa → nhãn thành nút bấm để mở/đóng danh sách bản cũ.
+      const hasHistory = Boolean(data.editHistory);
+      if (hasHistory) {
+        const toggle = textElement('button', 'message-edited message-history-toggle', editedLabel);
+        toggle.type = 'button';
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.title = 'Xem các bản đã sửa trước đây';
+        meta.appendChild(toggle);
+      } else {
+        meta.appendChild(textElement('span', 'message-edited', editedLabel));
+      }
+    }
     if (isPinned) meta.appendChild(textElement('span', 'message-edited', '· đã ghim'));
     meta.appendChild(makeMessageActions(id, { data, isPinned, canEditNow, canDeleteNow }));
     // Tên luôn nằm sát avatar ở dòng đầu; trích dẫn trả lời đặt DƯỚI tên
@@ -352,6 +485,17 @@ function buildMessageNode(id, data, grouped = false) {
     content.appendChild(meta);
     const quote = makeReplyQuote(data);
     if (quote) content.appendChild(quote);
+    // “Đã xem bởi …” dưới tin của mình (cập nhật thêm qua refreshReadByLabels).
+    if (isMine) {
+      const readBy = readersForMessage(data);
+      if (readBy.length) {
+        content.appendChild(textElement('div', 'message-read-by', `Đã xem bởi ${readBy.join(', ')}`));
+      }
+    }
+    // Lịch sử sửa (ẩn mặc định; nút “đã chỉnh sửa” trong meta bật/tắt).
+    if (data.editHistory) {
+      content.appendChild(makeEditHistoryPanel(data.editHistory));
+    }
     const imageURL = safeImageUrl(data.imageURL || '');
     if (imageURL) {
       const link = document.createElement('a');
@@ -436,7 +580,7 @@ function makeMessageActions(id, { data = {}, isAnnouncement = false, isPinned = 
       isAnnouncement ? 'Sửa thông báo' : 'Sửa tin nhắn'
     ));
   }
-  if (isAdmin) {
+  if (canModerateMessages()) {
     menu.appendChild(menuItemFrom(
       makeMessageTool('pin', isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn', { pinMessage: id }),
       isPinned ? 'Bỏ ghim' : 'Ghim tin nhắn'
@@ -454,7 +598,80 @@ function makeMessageActions(id, { data = {}, isAnnouncement = false, isPinned = 
   return wrap;
 }
 
+/* ── Append nhanh cho tin MỚI ──────────────────────────────────────────────
+   child_added khi đang chat là case hay gặp nhất: trước đây mỗi tin mới đều
+   sort + dựng lại TOÀN bộ danh sách (O(n) createElement). Giữ nguyên hành vi
+   (ngày, gộp tin, mốc “Tin nhắn mới”, đếm, cuộn) nhưng chỉ tạo 1 hàng mới.
+   Trả về false nếu không chắc chắn → gọi renderAllMessages dựng lại như cũ. */
+function tryAppendNewMessage(scrollToEnd = false) {
+  if (announcementMode || messageSearchQuery.trim()) return false;
+  const area = els.chatMessages;
+  if (!area || !messages.size) return false;
+  // Khung “chưa có tin” còn trong DOM (tin đầu tiên) → đường dựng lại đầy đủ.
+  if (els.chatEmptyState && area.contains(els.chatEmptyState)) return false;
+
+  const domIds = new Set();
+  area.querySelectorAll('[data-message-id]').forEach((row) => domIds.add(row.dataset.messageId));
+  const missing = [];
+  messages.forEach((data, id) => { if (!domIds.has(id)) missing.push([id, data]); });
+  // Không đúng đúng 1 tin thiếu (0 = không gì mới, 2+ = đã lệch) → dựng lại.
+  if (missing.length !== 1) return false;
+  const [id, data] = missing[0];
+
+  const rows = area.querySelectorAll('[data-message-id]');
+  const lastRow = rows[rows.length - 1];
+  if (!lastRow) return false;
+  const at = timestampOf(data || {});
+  const lastAt = Number(lastRow.dataset.timestamp || 0);
+  // Tin mới phải đứng SAU hàng cuối — nếu không, thứ tự đã lệch → dựng lại.
+  if (at < lastAt) return false;
+
+  if (typeof closeMessageMenus === 'function') closeMessageMenus();
+  const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 130;
+  const treatAsRead = wasNearBottom || !currentUser;
+  if (treatAsRead) {
+    unreadMessageCount = 0;
+    lastReadTimestamp = Date.now();
+  }
+
+  const previousData = messages.get(lastRow.dataset.messageId) || null;
+  const fragment = document.createDocumentFragment();
+  let groupablePrevious = previousData;
+  if (previousData && dateGroupKey(timestampOf(previousData)) !== dateGroupKey(at)) {
+    // Sang ngày mới → thêm mốc ngày, không gộp với hàng trước.
+    const divider = textElement('div', 'date-divider');
+    divider.appendChild(textElement('span', '', dateGroupLabel(at)));
+    fragment.appendChild(divider);
+    groupablePrevious = null;
+  }
+  if (!treatAsRead && !area.querySelector('.new-messages-divider') && lastReadTimestamp && at > lastReadTimestamp) {
+    const unreadDivider = textElement('div', 'new-messages-divider');
+    unreadDivider.appendChild(textElement('span', '', 'Tin nhắn mới'));
+    fragment.appendChild(unreadDivider);
+  }
+  fragment.appendChild(buildMessageNode(id, data || {}, sameMessageGroup(groupablePrevious, data || {})));
+  area.appendChild(fragment);
+
+  // Cùng điều kiện với đường dựng lại đầy đủ khi newArrival.
+  if (!wasNearBottom && currentUser) unreadMessageCount += 1;
+  area.setAttribute('aria-busy', 'false');
+  els.messageSearchCount.textContent = `${messages.size} tin nhắn`;
+  syncOlderButton();
+  syncUnreadPill();
+  if (scrollToEnd || wasNearBottom) {
+    requestAnimationFrame(() => {
+      area.scrollTop = area.scrollHeight;
+      unreadMessageCount = 0;
+      lastReadTimestamp = Date.now();
+      syncUnreadPill();
+    });
+  }
+  return true;
+}
+
 function renderAllMessages(scrollToEnd = false, newArrival = false) {
+  // Đường nhanh: chỉ thêm 1 tin cuối danh sách (không tìm kiếm, không mode thông báo).
+  if (newArrival && tryAppendNewMessage(scrollToEnd)) return;
   if (typeof closeMessageMenus === 'function') closeMessageMenus();
   if (editingMessageId && !messageDataById(editingMessageId)) {
     editingMessageId = null;
@@ -524,7 +741,13 @@ function renderAllMessages(scrollToEnd = false, newArrival = false) {
     const empty = textElement('div', 'chat-empty');
     const illustration = textElement('div', 'empty-illustration');
     illustration.appendChild(icon('search'));
-    empty.append(illustration, textElement('h3', '', 'Không tìm thấy tin nhắn'), textElement('p', '', 'Thử một từ khóa khác trong 100 tin nhắn gần nhất.'));
+    empty.append(
+      illustration,
+      textElement('h3', '', 'Không tìm thấy tin nhắn'),
+      textElement('p', '', hasOlderMessages && !searchDeepening
+        ? 'Đang tự tìm sâu hơn trong lịch sử…'
+        : 'Thử một từ khóa khác — đã quét hết lịch sử đã tải của kênh này.')
+    );
     fragment.appendChild(empty);
   }
   els.chatMessages.replaceChildren(fragment);

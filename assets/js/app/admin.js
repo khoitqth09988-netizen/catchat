@@ -41,7 +41,7 @@ async function deleteMessage(messageId) {
   if (!targetRef) return;
   const confirm = await openConfirm({
     title: isAnnouncement ? 'Xóa thông báo này?' : 'Xóa tin nhắn này?',
-    description: isAdmin && !isMessageOwner(data)
+    description: canModerateMessages() && !isMessageOwner(data)
       ? 'Bạn đang xoá tin nhắn của thành viên khác. Nội dung sẽ biến mất với mọi người và không thể khôi phục.'
       : 'Tin nhắn sẽ biến mất với tất cả mọi người và không thể khôi phục.',
     acceptLabel: 'Xóa nội dung',
@@ -52,7 +52,7 @@ async function deleteMessage(messageId) {
   try {
     await targetRef.child(messageId).remove();
     await messageReactionsRef.child(messageId).remove().catch((error) => console.warn('Không dọn được reactions cũ:', error));
-    if (isAdmin && pinsRef && pins[activeChannelId]?.messageId === messageId) {
+    if (canModerateMessages() && pinsRef && pins[activeChannelId]?.messageId === messageId) {
       await pinsRef.child(activeChannelId).remove().catch((error) => console.warn('Không bỏ ghim được tin nhắn đã xoá:', error));
     }
     if (editingMessageId === messageId) { editingMessageId = null; editingDraft = ''; }

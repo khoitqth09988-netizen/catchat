@@ -45,6 +45,11 @@
     return typeof announcementMode !== 'undefined' && announcementMode === true;
   }
 
+  /** DM không dùng node /typing chung (read công khai — tránh rò rỉ). */
+  function inDirectMessage() {
+    return typeof isDirectMessage === 'function' && isDirectMessage(channelId());
+  }
+
   function warnOnce(error) {
     const code = error?.code || '';
     if (code === 'PERMISSION_DENIED' || /permission_denied/i.test(error?.message || '')) {
@@ -108,7 +113,7 @@
     const user = activeUser();
     const node = typingNode();
     const input = typeof els !== 'undefined' ? els.messageInput : byId('messageInput');
-    if (!user || !node || !input || inAnnouncementMode()) return;
+    if (!user || !node || !input || inAnnouncementMode() || inDirectMessage()) return;
     const value = String(input.value || '').trim();
     if (!value) {
       if (force || lastSentValue) clearOwn();
@@ -162,6 +167,8 @@
     stopListening();
     const node = typingNode();
     if (!node || !activeUser()) return;
+    // DM không đọc/ghi /typing chung (node .read công khai với mọi thành viên).
+    if (typeof isDirectMessage === 'function' && isDirectMessage(targetChannel)) return;
     const ref = node.child(targetChannel);
     const handler = (snapshot) => {
       if (channelId() !== targetChannel) return;
@@ -221,11 +228,11 @@
       window.addEventListener('beforeunload', () => clearOwn());
     },
 
-    channelChanged(channelId) {
+    channelChanged(changedId) {
       clearOwn();
-      lastChannel = channelId;
+      lastChannel = changedId;
       lastUid = activeUser()?.uid || null;
-      listen(channelId);
+      listen(changedId);
     },
 
     outgoingText(payload) {

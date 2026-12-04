@@ -47,12 +47,47 @@ const FIREBASE_STUB = `<script>
     }
     child(key) { return new Snapshot(this._value ? this._value[key] : null); }
   }
-  class Ref {
-    constructor(p) { this.path = String(p).replace(/^\\/+|\\/+$/g, ''); }
+  /* Query phân trang: once() tôn trọng orderByChild/endAt/limitToLast
+     (loadOlderMessages + tìm kiếm đào sâu phụ thuộc điều này).
+     on() vẫn gán như Ref (child_added nhận đủ tin — listener “gói” chỉ là
+     giới hạn đọc lúc bắt đầu, live events vẫn đầy đủ như RTDB thật). */
+  class Query {
+    constructor(path, order) {
+      this.path = path;
+      this._order = order || null;
+      this._limit = null;
+      this._endAt = null;
+      this._hasEnd = false;
+    }
+    orderByChild(child) { this._order = child; return this; }
+    limitToLast(n) { this._limit = Number(n) || null; return this; }
+    endAt(v) { this._endAt = v; this._hasEnd = true; return this; }
     child(key) { return new Ref(this.path ? this.path + '/' + key : String(key)); }
-    orderByChild() { return this; }
-    limitToLast() { return this; }
-    endAt() { return this; }
+    async once() {
+      const raw = getAt(this.path);
+      let entries = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw) : [];
+      const order = this._order || 'timestamp';
+      entries.sort((a, b) => ((a[1] || {})[order] || 0) - ((b[1] || {})[order] || 0));
+      if (this._hasEnd) entries = entries.filter(([, v]) => ((v || {})[order] || 0) <= this._endAt);
+      if (this._limit) entries = entries.slice(-this._limit);
+      return new Snapshot(Object.fromEntries(entries));
+    }
+    on(event, cb) {
+      const record = { path: this.path, fire: () => { try { cb(new Snapshot(getAt(this.path))); } catch (error) { window.__errors.push(error.message); } } };
+      DB.listeners.push(record);
+      window.setTimeout(() => { if (record.active !== false) record.fire(); }, 0);
+      return cb;
+    }
+    off() {
+      DB.listeners.forEach((listener) => { if (listener.path === this.path) listener.active = false; });
+    }
+  }
+  class Ref {
+    constructor(p) { this.path = String(p ?? '').replace(/^\\/+|\\/+$/g, ''); }
+    child(key) { return new Ref(this.path ? this.path + '/' + key : String(key)); }
+    orderByChild(child) { return new Query(this.path, child); }
+    limitToLast(n) { return new Query(this.path, null).limitToLast(n); }
+    endAt(v) { return new Query(this.path, null).endAt(v); }
     once() { return Promise.resolve(new Snapshot(getAt(this.path))); }
     on(event, cb) {
       const record = { path: this.path, fire: () => { try { cb(new Snapshot(getAt(this.path))); } catch (error) { window.__errors.push(error.message); } } };
@@ -72,7 +107,18 @@ const FIREBASE_STUB = `<script>
       return { remove: () => Promise.resolve(), set: () => Promise.resolve(), cancel: () => Promise.resolve() };
     }
     set(value) { setAt(this.path, value); return Promise.resolve(); }
-    update(value) { setAt(this.path, Object.assign({}, getAt(this.path) || {}, value)); return Promise.resolve(); }
+    update(value) {
+      // Multi-path update: khoá chứa “/” (vd. userDms/u1/dm-x) ghi từng nhánh.
+      const entries = value && typeof value === 'object' ? Object.entries(value) : [];
+      if (entries.some(([key]) => key.includes('/'))) {
+        for (const [key, val] of entries) {
+          setAt(this.path ? this.path + '/' + key : key, val);
+        }
+        return Promise.resolve();
+      }
+      setAt(this.path, Object.assign({}, getAt(this.path) || {}, value));
+      return Promise.resolve();
+    }
     remove() { setAt(this.path, null); return Promise.resolve(); }
     push(value) {
       const key = 'k' + Math.random().toString(36).slice(2, 8);
@@ -137,65 +183,32 @@ const FIREBASE_STUB = `<script>
   };
 </script>`;
 
-function buildDom() {
-  let html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+export function createApp({ url = 'https://example.test/', mobile = false, base = ROOT } = {}) {
+  let html = readFileSync(path.join(base, 'index.html'), 'utf8');
   html = html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i, '');
   html = html.replace(/<link[^>]*fonts\.googleapis[^>]*>/gi, '');
-  html = html.replace(
-    /<script defer src="assets\/js\/app\/config\.js"><\/script>/,
-    `${FIREBASE_STUB}\n  <script defer src="assets/js/app/config.js"></script>`
-  );
-  // Inline cả script không defer (ui-mode.js chạy ngay trong <head>) để kiểm tra
-  // đúng đường tải trang thật.
-  html = html.replace(/<script(?: defer)? src="(assets\/js\/[^"]+)"><\/script>/g, (_, src) => {
-    const code = readFileSync(path.join(ROOT, src), 'utf8').replace(/<\/script>/g, '<\\/script>');
+  // Cắm Firebase giả TRƯỚC mọi script app (bản nguồn: trước config.js;
+  // bản build dist/: trước bundle — config.js nằm trong bundle).
+  const stubFor = (tag) => `${FIREBASE_STUB}\n  ${tag}`;
+  if (/<script defer src="assets\/js\/app\/config\.js"><\/script>/.test(html)) {
+    html = html.replace(
+      /<script defer src="assets\/js\/app\/config\.js"><\/script>/,
+      stubFor('<script defer src="assets/js/app/config.js"></script>')
+    );
+  } else {
+    html = html.replace(
+      /(<script defer src="assets\/bundle\/[^"]+"><\/script>)/,
+      (_, tag) => stubFor(tag)
+    );
+  }
+  // Inline script nội bộ: bản nguồn (assets/js) và bản build (assets/bundle).
+  html = html.replace(/<script(?: defer)? src="(assets\/(?:js|bundle)\/[^"]+)"><\/script>/g, (_, src) => {
+    const code = readFileSync(path.join(base, src), 'utf8').replace(/<\/script>/g, '<\\/script>');
     return `<script>/* ${src} */\n${code}\n</script>`;
   });
   html = html.replace(/<script[^>]*src="https?:[^"]*"[^>]*><\/script>/g, '');
-  html = html.replace(/<link rel="stylesheet" href="(assets\/css\/[^"]+)">/g, (_, href) => {
-    const css = readFileSync(path.join(ROOT, href), 'utf8');
-    return `<style>/* ${href} */\n${css}</style>`;
-  });
-
-  const virtualConsole = new VirtualConsole();
-  const consoleErrors = [];
-  virtualConsole.on('jsdomError', (error) => consoleErrors.push(String(error.message || error)));
-  virtualConsole.on('error', (...args) => consoleErrors.push(args.join(' ')));
-  const dom = new JSDOM(html, {
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
-    url: 'https://example.test/',
-    virtualConsole,
-    beforeParse(window) {
-      window.matchMedia = (query) => ({
-        matches: /hover: hover/.test(query), media: query,
-        addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}
-      });
-      window.scrollTo = () => {};
-      window.Element.prototype.scrollTo = () => {};
-      window.Element.prototype.scrollIntoView = () => {};
-      window.prompt = () => window.__promptAnswer ?? null;
-    }
-  });
-  return { dom, window: dom.window, doc: dom.window.document, errors: consoleErrors };
-}
-
-export function createApp({ url = 'https://example.test/', mobile = false } = {}) {
-  let html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  html = html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/i, '');
-  html = html.replace(/<link[^>]*fonts\.googleapis[^>]*>/gi, '');
-  html = html.replace(
-    /<script defer src="assets\/js\/app\/config\.js"><\/script>/,
-    `${FIREBASE_STUB}\n  <script defer src="assets/js/app/config.js"></script>`
-  );
-  // Inline cả script không defer (ui-mode.js chạy ngay trong <head>).
-  html = html.replace(/<script(?: defer)? src="(assets\/js\/[^"]+)"><\/script>/g, (_, src) => {
-    const code = readFileSync(path.join(ROOT, src), 'utf8').replace(/<\/script>/g, '<\\/script>');
-    return `<script>/* ${src} */\n${code}\n</script>`;
-  });
-  html = html.replace(/<script[^>]*src="https?:[^"]*"[^>]*><\/script>/g, '');
-  html = html.replace(/<link rel="stylesheet" href="(assets\/css\/[^"]+)">/g, (_, href) => {
-    const css = readFileSync(path.join(ROOT, href), 'utf8');
+  html = html.replace(/<link rel="stylesheet" href="(assets\/(?:css|bundle)\/[^"]+)">/g, (_, href) => {
+    const css = readFileSync(path.join(base, href), 'utf8');
     return `<style>/* ${href} */\n${css}</style>`;
   });
 

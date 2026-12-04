@@ -38,10 +38,12 @@ assets/js/app/                 Lõi ứng dụng, nạp theo thứ tự bằng <
   theme.js                     Lưu và áp dụng giao diện
   auth.js                      Đăng nhập, đăng ký, đặt lại mật khẩu
   database.js                  subscribe/cleanup realtime, hiển thị lỗi Firebase
-  channels.js                  Danh sách kênh, chuyển/tạo kênh, listener tin nhắn
+  channels.js                  Danh sách kênh (chấm tin mới), chuyển/tạo kênh, listener tin nhắn
+  dms.js                       Tin nhắn riêng: tạo/mở DM, gộp /userDms vào danh sách kênh
   session.js                   setAdminState, phiên đăng nhập, presence, avatar
   message-format.js            Định dạng thời gian, nhãn ngày, nút trả lời
-  messages.js                  Reaction, render tin nhắn (gộp tin, mốc “Tin nhắn mới”),
+  messages.js            Reaction, render tin nhắn (gộp tin, mốc “Tin nhắn mới”,
+                               append nhanh cho tin mới — tryAppendNewMessage),
                                tải thêm lịch sử, tìm kiếm, ghim hiển thị
   composer.js                  Khung soạn tin, gửi tin, gửi thông báo
   message-actions.js           Xoá tin nhắn, dọn kênh
@@ -78,9 +80,12 @@ assets/js/features/            Tính năng mở rộng, mỗi tính năng một 
   viewport.js                  Bàn phím ảo, vùng an toàn, đổi kích thước / xoay ngang
   cursor-fx.js                 Hiệu ứng con trỏ: di chuyển, bấm, cuộn (có công tắc Tắt/Nhẹ/Đầy đủ)
   pwa.js                       Đăng ký Service Worker + manifest (cài như app)
+  push.js                      Thông báo đẩy FCM: xin quyền, lưu token /pushTokens, bật/tắt
+  outbox.js                    Hàng chờ ngoại tuyến: tin giữ ở localStorage, tự gửi khi có mạng
+  error-report.js              Báo lỗi uncaught → errorReportUrl (tắt mặc định)
   ui-mode.js                   Chọn giao diện theo thiết bị (chạy trước lần vẽ đầu)
   mobile-ui.js                 Thanh tab, ngăn kéo kênh, bảng cài đặt của giao diện mobile
-  deep-link.js                 Lối tắt PWA: đọc ?view=chat|members|announcements sau khi đăng nhập
+  deep-link.js                 Lối tắt PWA: đọc ?view=chat|members|announcements (+ ?channel=) sau khi đăng nhập
   early-guard.js               Gác cổng khởi động sớm: báo mạng yếu + nút Thử lại trước cả Firebase SDK
   media.js                     Trạng thái Storage: có thì upload, không thì dán liên kết ảnh
 functions/                     Cloud Functions: xoá tài khoản Auth, lấy mã IP, tự khoá định danh
@@ -91,6 +96,7 @@ manifest.webmanifest           PWA: tên, icon, màu, chế độ standalone
 sw.js                          Service Worker: shell network-first, cache-bust theo VERSION
 assets/icons/                  Icon PWA 192/512/maskable + apple-touch-icon
 scripts/verify.mjs             Kiểm tra trước khi deploy (chạy: node scripts/verify.mjs)
+scripts/build.mjs              Bundle JS/CSS + hash → dist/ (hosting phục vụ từ đây)
 tests/                         harness dùng chung + rules + cascade CSS mobile + nhận diện thiết bị +
                                mobile-ui + smoke + flows + deep-link (jsdom, chạy trong CI)
 .github/workflows/deploy.yml   CI: kiểm tra tĩnh, deploy Firebase Hosting nếu có secret
@@ -155,8 +161,18 @@ Tính năng lỗi được cô lập: `CatChat.features.failures()` ghi lại l�
   và tên, hiện giờ khi rê chuột) — giống Discord/Slack.
 - **Mốc “Tin nhắn mới” + nút nổi**: khi đang xem lại tin cũ, tin mới không kéo bạn xuống đáy;
   một dải “Tin nhắn mới” đánh dấu chỗ bắt đầu và nút `N tin nhắn mới` đưa bạn về cuối.
+- **Chấm “tin mới” ở danh sách kênh**: người gửi ghi kèm `/channelActivity/<id>` = `{at, uid, preview}`
+  (Rules buộc `uid === auth.uid`); một listener cho mọi kênh, mốc đã đọc lưu trong localStorage và
+  tự đánh dấu khi chuyển kênh. Tin của chính mình không tự báo.
+- **“Đã xem bởi …”**: khi bạn đang ở gần cuối kênh, app ghi `/channelReads/<kênh>/<uid>`
+  (giãn ≥3 giây, Rules chỉ cho ghi mốc của chính mình). Dưới tin nhắn CỦA BẠN hiện danh sách
+  người có mốc ≥ timestamp tin — cập nhật tại chỗ, không cuộn nhảy.
+- **Lịch sử sửa**: mỗi lần sửa tin, bản cũ được đẩy vào `editHistory` (JSON ≤4000 ký tự,
+  tối đa 5 bản). Nhãn *đã chỉnh sửa* thành nút bấm — bấm để xem các bản trước đây.
 - **Tải thêm lịch sử**: kênh chỉ nghe 100 tin gần nhất; nút “Tin nhắn cũ hơn” lật thêm 50 tin mỗi lần
   và giữ nguyên vị trí đang đọc.
+- **Tìm kiếm đào sâu**: gõ từ khoá mà chưa khớp tin nào đã tải → app tự lật thêm tối đa 20 lô × 50 tin
+  (≈1000) rồi lọc lại; hết lịch sử mới báo “đã quét hết”.
 - **“Đang nhập…”**: ghi trạng thái gõ vào `/typing/<channelId>/<uid>` (tự hết hạn sau 7 giây,
   `onDisconnect` dọn khi đóng tab). Tính năng tự tắt nếu Rules chưa có node `/typing`.
 
@@ -184,8 +200,26 @@ Mỗi tin nhắn có **một** nút `⋯` nằm ngay sau tên và giờ gửi. B
 | Lưu / Bỏ lưu | mọi thành viên |
 | Sao chép nội dung | mọi thành viên (từ hook `messageTools`) |
 | Sửa tin nhắn | chủ tin nhắn (hoặc admin) |
-| Ghim / Bỏ ghim | admin |
-| Xoá tin nhắn | chủ tin nhắn (hoặc admin) |
+| Ghim / Bỏ ghim | admin hoặc moderator |
+| Xoá tin nhắn | chủ tin nhắn, moderator hoặc admin |
+
+### Vai trò moderator
+
+Admin cấp/thu hồi bằng nút **khiên** trong tab Quản trị → danh sách thành viên
+(`/moderators/<uid> = true`, Rules chỉ admin ghi được). Moderator **được**: xoá tin
+người khác, ghim/bỏ ghim. Moderator **không được**: sửa nội dung tin ai, xoá thông báo,
+quản lý kênh/thành viên/khoá/mute, đăng thông báo — đó vẫn là admin.
+
+### Tin nhắn riêng (DM)
+
+Từ hồ sơ thành viên bấm **Nhắn tin riêng** — mở (hoặc vào lại) hội thoại 2 người:
+
+- Dữ liệu: `/userDms/<uid>/<dmId>` (meta + `members`, chỉ mình mình đọc được) và
+  `/dmMessages/<dmId>/…` (Rules: chỉ thành viên của `userDms/<mình>/<dmId>`).
+  Id ổn định `dm-<uidA>-<uidB>` (sắp xếp) — không nằm dưới `/channels`.
+- Sidebar hiện mark **💬** thay vì `#`; kênh hệ thống/khóa/dọn-đo không áp cho DM.
+- DM **không** ghi `/channelActivity`, `/channelReads`, `/typing` chung (tránh rò
+  preview tin riêng ra node mọi người đọc được).
 
 Hàng meta vì thế chỉ còn **tên → giờ → ⋯**: tên luôn sát avatar, không còn icon rời.
 Menu mở **ngay cạnh tin nhắn**: bên phải hàng tin nếu còn chỗ, hết chỗ thì sang bên trái,
@@ -705,8 +739,24 @@ Chỉ xem giao diện (vẫn cần Internet cho Firebase SDK):
 
 ```bash
 python3 -m http.server 8000
-# mở http://localhost:8000
+# mở http://localhost:8000   ← bản NGUỒN (54 script + 30 CSS riêng lẻ)
 ```
+
+### Build bản deploy (`dist/`)
+
+```bash
+node scripts/build.mjs
+# ✓ Build dist/ · JS app.<hash>.js (49 tệp) · CSS app.<hash>.css (20 tệp)
+```
+
+- Gộp **mọi script defer** thành 1 file và **mọi CSS** thành 1 file, tên tệp có
+  **hash nội dung** ⇒ cache vĩnh viễn, đổi file là đổi tên.
+- Giữ nguyên 2 script không-defer ở `<head>` (`ui-mode.js`, `early-guard.js`) vì
+  chúng phải chạy trước paint; script Firebase SDK (gstatic) vẫn riêng.
+- `firebase.json` đã trỏ `hosting.public` → **`dist`**: `firebase deploy` và
+  emulator hosting phục vụ từ đây. **Chạy build trước** khi `firebase emulators:start`.
+- GitHub Pages vẫn phục vụ bản nguồn ở thư mục gốc — không cần build.
+- `tests/dist-smoke.test.mjs` chạy trên bundle thật (đăng nhập + gửi tin).
 
 Kiểm tra toàn bộ mã trước khi commit (không cần cài gì):
 
@@ -721,9 +771,14 @@ node scripts/verify.mjs
 
 ```bash
 node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules tĩnh
-node tests/rules.test.mjs      # mô phỏng Rules: 38 tình huống quyền ghi
-cd tests && npm install && npm test   # 10 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
-                                      #         deep-link, resilience, names, access
+node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
+node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
+node tests/rules.test.mjs      # mô phỏng Rules: 84 tình huống quyền ghi
+cd tests && npm install && npm test   # 21 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+                                      #         deep-link, resilience, names, access, push,
+                                      #         rate-limit, outbox, unread, read-receipts,
+                                      #         edit-history, moderator, search-deep, dm,
+                                      #         error-report, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):
@@ -772,6 +827,7 @@ node tests/deep-link.test.mjs  # lối tắt PWA ?view=chat|members|announcement
 
 ```bash
 npm install -g firebase-tools
+node scripts/build.mjs              # hosting phục vụ từ dist/ — build trước
 firebase emulators:start            # auth 9099 · database 9000 · storage 9199 · UI 4000
 firebase emulators:start --only auth,database,storage,hosting
 ```
@@ -808,14 +864,86 @@ Deploy xong thì bật trong `assets/js/app/config.js`:
 - **Google Fonts** (`fonts.googleapis.com`, `fonts.gstatic.com`) được cache riêng, trả cache trước và
   cập nhật ngầm: mở app nhanh hơn và ngoại tuyến vẫn giữ đúng font. Cache font tự dọn còn 24 mục.
 - Khi sửa nhiều tệp tĩnh và muốn xoá cache cũ ngay, tăng `VERSION` trong `sw.js`
-  (hiện là `catchat-v9`).
+  (hiện là `catchat-v10`).
+
+### Thông báo đẩy (FCM) — đóng tab vẫn nhận tin
+
+Tính năng **tắt mặc định**; code đã sẵn sàng nhưng cần 3 bước tay để bật:
+
+1. **Deploy Functions** (đã có sẵn `onChannelMessagePush` + `onGeneralMessagePush`):
+
+   ```bash
+   cd functions && npm install
+   firebase deploy --only functions:onChannelMessagePush,functions:onGeneralMessagePush
+   ```
+
+2. **Lấy VAPID key**: Firebase Console → Cloud Messaging → Apps → Web → *Web Push certificates*
+   → tạo khoá (lần đầu miễn phí) → copy khoá base64.
+
+3. **Bật trong `assets/js/app/config.js`**:
+
+   ```js
+   enablePushNotifications: true,
+   fcmVapidKey: "BKx…",        // khoá vừa copy
+   ```
+
+Sau đó trong app: **Cài đặt giao diện → “Thông báo đẩy”** (hoặc `Alt+K` → *Bật/tắt thông báo đẩy*)
+→ cho phép trình duyệt → token được lưu vào `/pushTokens/<uid>/…`.
+
+| Phần | Vai trò |
+|---|---|
+| `assets/js/features/push.js` | Xin quyền, lấy/gữi token, hiện thông báo khi tab mở ở kênh khác |
+| `database.rules.json → /pushTokens` | Chỉ chủ sở hữu ghi/xoá được token của mình |
+| `functions/index.js` | Đọc `/pushTokens` khi có tin mới, gửi FCM, dọn token chết, khoá 20 lần/phút/uid |
+| `sw.js` (`notificationclick`) | Bấm thông báo → mở/focus app đúng `?view=` / `?channel=` |
+
+Không bật (để `false`) thì app không tải Messaging SDK, không xin quyền — y như trước.
+
+### Hàng chờ gửi ngoại tuyến (outbox)
+
+Mất mạng mà bấm **Enter** vẫn không mất tin:
+
+- Tin (kể cả thông báo admin, tin có ảnh *liên kết*) được xếp vào hàng chờ
+  `localStorage` (`catchat-outbox-v1`) — sống sót qua tải lại trang.
+- Dải “N tin chờ gửi” hiện trên khung soạn; có thể **Xoá hàng chờ** hoặc bấm
+  `Alt+K` → *Gửi ngay hàng chờ ngoại tuyến*.
+- Khi `.info/connected` báo có mạng: tự gửi lại **theo đúng thứ tự**, giãn 1 giây/tin
+  (không vượt rate limit 12/10s ở server), làm mới `timestamp` lúc gửi cho đúng Rules.
+- Chỉ gửi tin của **uid đang đăng nhập** — phiên khác vào không gửi thay, không lộ tin.
+- Ảnh *tải lên tệp* cần mạng: khi offline app giữ nguyên ô soạn và báo gửi lại sau.
+
+### Checklist “bật thật” trên Firebase Console
+
+Code đã sẵn sàng; các mục dưới đây **chỉ bấm tay ở Console** (CI không có quyền):
+
+| # | Việc | Ở đâu | Sau khi bật |
+|---|---|---|---|
+| 1 | **Dán Rules RTDB** | Console → Realtime Database → Rules → dán `database.rules.json` | Bảo vệ `/pushTokens`, `/rateViolations`, `/userDms`, `/dmMessages`, `/moderators`… |
+| 2 | **Dán Storage Rules** | Console → Storage → Rules → dán `storage.rules` | |
+| 3 | **Deploy Functions** | `cd functions && npm install && firebase deploy --only functions` | Rate limit server + FCM + xoá Auth + identity |
+| 4 | **App Check** | Console → App Check → đăng ký web (reCAPTCHA v3) → dán site key vào `config.js → appCheckSiteKey` → **Enforce** RTDB/Storage | Chặn bot/script lạ |
+| 5 | **VAPID + FCM** | Console → Cloud Messaging → Web Push certificates → dán `fcmVapidKey`; `enablePushNotifications: true`; deploy 2 hàm push | Thông báo đẩy (mục 3 đã deploy) |
+| 6 | **Backup RTDB** | Console → Realtime Database → Backups → **Enable scheduled backups** (hàng ngày/tuần, vùng lưu trữ) | Không cần code |
+| 7 | **Budget alert** | Console → Billing → Budgets → thêm ngân sách (vd 1–5 USD/tháng) → email cảnh báo 50%/90%/100% | Tránh hoá đơn surprise |
+| 8 | **(Tuỳ chọn) báo lỗi client** | Có endpoint HTTPS (Sentry tunnel/webhook) → `config.js → errorReportUrl` | Lỗi uncaught được POST tới đó; để trống = tắt |
+
+> Backup theo lịch và budget **không** nằm trong repo — Firebase yêu cầu chủ dự án xác minh Billing.
+
+### Báo lỗi client (`errorReportUrl`)
+
+Tắt mặc định. Khi có endpoint HTTPS: lắng nghe `error` / `unhandledrejection`, gộp ≤10 lỗi
+mỗi lần (giãn 2s, trần 20 lỗi/phút) rồi `POST` JSON `{ url, ua, ts, errors[] }`.
+Xem `assets/js/features/error-report.js` + `tests/error-report.test.mjs`.
 
 ### CI/CD
 
-`.github/workflows/deploy.yml` chạy `node scripts/verify.mjs` cho mọi push/PR vào `main`.
+`.github/workflows/deploy.yml` chạy `node scripts/verify.mjs` + `node scripts/build.mjs`
+cho mọi push/PR vào `main` (build có nghĩa là validate bundle); job test cài jsdom rồi
+chạy `npm test` (gồm `dist-smoke` trên bản build).
 Muốn tự deploy Firebase Hosting: tạo secret `FIREBASE_SERVICE_ACCOUNT` (JSON của service account
-có quyền Firebase Hosting Admin). Không có secret thì job deploy được bỏ qua, GitHub Pages vẫn phục vụ
-nhánh `main` như trước.
+có quyền Firebase Hosting Admin). Job deploy build lại `dist/` rồi đẩy lên Firebase Hosting.
+Không có secret thì job deploy được bỏ qua, GitHub Pages vẫn phục vụ
+nhánh `main` (bản nguồn) như trước.
 
 > Rules và Functions **không** tự deploy trong CI: chủ dự án dán Rules tay trong Console để kiểm soát
 > từng thay đổi, và deploy Functions bằng lệnh ở trên.
