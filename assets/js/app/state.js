@@ -74,6 +74,10 @@ let channels = {};
    Dùng cho chấm “tin mới” ở danh sách kênh — xem channels.js (isChannelUnread). */
 let channelActivity = {};
 let channelActivityRef = null;
+/* Mốc “đã xem” theo từng kênh của từng người (/channelReads/<channel>/<uid>).
+   Dùng cho nhãn “Đã xem bởi …” dưới tin nhắn của mình. */
+let channelReadsByUser = {};
+let channelReadsRef = null;
 let activeChannelId = 'general';
 let messages = new Map();
 let announcementMessages = new Map();

@@ -214,6 +214,57 @@ function markFeedRead() {
   unreadMessageCount = 0;
   lastReadTimestamp = Date.now();
   syncUnreadPill();
+  void syncChannelReadMarker();
+}
+
+/* ── “Đã xem” (read receipt) ──────────────────────────────────────────────
+   Ghi /channelReads/<kênh>/<uid> = timestamp khi đang ở gần cuối kênh
+   (giãn ≥3 giây). Nhãn “Đã xem bởi …” hiện dưới tin nhắn CỦA MÌNH. */
+let lastChannelReadSyncAt = 0;
+
+function syncChannelReadMarker({ force = false } = {}) {
+  if (!channelReadsRef || !currentUser || announcementMode) return Promise.resolve();
+  if (!force && !messagesNearBottom()) return Promise.resolve();
+  const now = Date.now();
+  if (!force && now - lastChannelReadSyncAt < 3000) return Promise.resolve();
+  lastChannelReadSyncAt = now;
+  return channelReadsRef
+    .child(`${activeChannelId}/${currentUser.uid}`)
+    .set(firebase.database.ServerValue.TIMESTAMP)
+    .catch(() => { /* offline / Rules thiếu node — nhãn “đã xem” chỉ là bổ sung */ });
+}
+
+/** Danh sách người ĐÃ xem tin này (loại trừ người gửi tin). */
+function readersForMessage(data) {
+  if (!data || !currentUser) return [];
+  const time = timestampOf(data);
+  const reads = channelReadsByUser[activeChannelId] || {};
+  return Object.entries(reads)
+    .filter(([uid, at]) => uid !== data.uid && Number(at) >= time && members[uid])
+    .map(([uid]) => members[uid]?.name || uid);
+}
+
+/** Cập nhật nhãn “Đã xem” tại chỗ (không vẽ lại toàn bộ → không nhảy cuộn). */
+function refreshReadByLabels() {
+  if (!currentUser) return;
+  for (const row of $$('.message-row', els.chatMessages)) {
+    const data = messages.get(row.dataset.messageId);
+    if (!data) continue;
+    const readBy = data.uid === currentUser.uid && data.kind !== 'announcement'
+      ? readersForMessage(data)
+      : [];
+    let label = row.querySelector('.message-read-by');
+    if (readBy.length) {
+      const text = `Đã xem bởi ${readBy.join(', ')}`;
+      if (!label) {
+        label = textElement('div', 'message-read-by');
+        row.querySelector('.message-content')?.appendChild(label);
+      }
+      if (label.textContent !== text) label.textContent = text;
+    } else if (label) {
+      label.remove();
+    }
+  }
 }
 
 function buildSkeletonRow(index = 0) {
@@ -352,6 +403,13 @@ function buildMessageNode(id, data, grouped = false) {
     content.appendChild(meta);
     const quote = makeReplyQuote(data);
     if (quote) content.appendChild(quote);
+    // “Đã xem bởi …” dưới tin của mình (cập nhật thêm qua refreshReadByLabels).
+    if (isMine) {
+      const readBy = readersForMessage(data);
+      if (readBy.length) {
+        content.appendChild(textElement('div', 'message-read-by', `Đã xem bởi ${readBy.join(', ')}`));
+      }
+    }
     const imageURL = safeImageUrl(data.imageURL || '');
     if (imageURL) {
       const link = document.createElement('a');

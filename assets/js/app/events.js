@@ -562,6 +562,7 @@ async function initializeFirebase() {
     messagesRef = generalMessagesRef;
     channelsRef = database.ref('channels');
     channelActivityRef = database.ref('channelActivity');
+    channelReadsRef = database.ref('channelReads');
     membersRef = database.ref('members');
     memberEmailsRef = database.ref('memberEmails');
     presenceRef = database.ref('presence');

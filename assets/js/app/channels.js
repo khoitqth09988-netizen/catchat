@@ -338,6 +338,7 @@ async function switchChannel(channelId, { skipConfirm = false, force = false } =
   updateActiveChannelUI();
   syncChannelChrome();
   renderAllMessages(false);
+  void syncChannelReadMarker({ force: true });
   updateAnnouncementBanner();
   await startChannelMessageListeners(user, generation, channelId, channelRun, ref);
   CatChat.features.run('channelChanged', channelId);
@@ -361,6 +362,8 @@ async function startChannelMessageListeners(user, generation, channelId, channel
     renderAdminPanel();
     syncReactionListeners(generation, channelRun);
     subscribe(messageQuery, 'child_added', (child) => {
+      // Đang ở cuối kênh khi tin tới → cập nhật mốc “đã xem” (giãn 3s).
+      if (messagesNearBottom()) void syncChannelReadMarker();
       if (!isCurrent()) return;
       const isNew = !messages.has(child.key);
       messages.set(child.key, child.val() || {});

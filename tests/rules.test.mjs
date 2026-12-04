@@ -181,6 +181,19 @@ test('push: người khác không đọc được token', false,
 test('push: gốc node token không công khai', true,
   () => evaluate(RULES.pushTokens['.read'], env(AUTH_U1, null, null, {})) === false);
 
+/* Đã xem (read receipt) — chỉ ghi được mốc của chính mình */
+const READS = RULES.channelReads.$channelId.$uid;
+test('read: tự ghi mốc đã xem kênh chung', true,
+  () => allowed(READS, env(AUTH_U1, NOW, null, { channelId: 'general', uid: 'u1' })));
+test('read: ghi mốc cho người khác', false,
+  () => allowed(READS, env(AUTH_U1, NOW, null, { channelId: 'general', uid: 'u2' })));
+test('read: mốc không phải số', false,
+  () => allowed(READS, env(AUTH_U1, 'x', null, { channelId: 'general', uid: 'u1' })));
+test('read: mốc tương lai', false,
+  () => allowed(READS, env(AUTH_U1, NOW + 60_000, null, { channelId: 'general', uid: 'u1' })));
+test('read: khách chưa đăng nhập', false,
+  () => allowed(READS, env(null, NOW, null, { channelId: 'general', uid: 'u1' })));
+
 /* Hoạt động kênh (chấm tin mới) — chỉ ghi được của mình, đúng kênh */
 const ACTIVITY = RULES.channelActivity.$channelId;
 const activity = (uid, extra = {}) => ({ at: NOW, uid, preview: 'xin chào', ...extra });

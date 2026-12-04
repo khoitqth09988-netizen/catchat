@@ -220,6 +220,15 @@ function startRealtimeListeners(user, generation) {
     }, (error) => console.warn('Không tải được hoạt động kênh:', error));
   }
 
+  // Mốc “đã xem” theo kênh của từng người → nhãn dưới tin nhắn của mình.
+  if (channelReadsRef) {
+    subscribe(channelReadsRef, 'value', (snapshot) => {
+      if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+      channelReadsByUser = snapshot.val() || {};
+      refreshReadByLabels();
+    }, (error) => console.warn('Không tải được dấu đã xem:', error));
+  }
+
   subscribe(pinsRef, 'value', (snapshot) => {
     if (generation !== authGeneration) return;
     pins = snapshot.val() || {};

@@ -41,6 +41,7 @@
 | Hàng chờ gửi ngoại tuyến (outbox) | ✅ code (đợt 30) | `assets/js/features/outbox.js`: localStorage + tự gửi khi có mạng, giãn 1s/tin |
 | Chấm “tin mới” ở danh sách kênh | ✅ code (đợt 30) | `/channelActivity` + `isChannelUnread` trong `channels.js` |
 | ESLint (flat config) + CI | ✅ code (đợt 30) | `eslint.config.mjs`, `scripts/eslint-run.mjs`, job tests trong deploy.yml |
+| Biết “đã xem” (read receipt) | ✅ code (đợt 30) | `/channelReads/<kênh>/<uid>` + nhãn `Đã xem bởi …` dưới tin mình |
 
 ## 1. Đang có gì (không cần làm lại)
 

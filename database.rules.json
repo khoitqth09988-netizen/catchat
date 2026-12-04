@@ -36,6 +36,16 @@
         ".validate": "!newData.exists() || (newData.hasChildren(['state', 'lastChanged']) && newData.child('state').val() === 'online' && newData.child('lastChanged').isNumber())"
       }
     },
+    "channelReads": {
+      ".read": "auth != null",
+      "$channelId": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && $uid === auth.uid && (root.child('channels').child($channelId).exists() || $channelId === 'general')",
+          ".validate": "!newData.exists() || (newData.isNumber() && newData.val() <= now + 5000 && newData.val() > now - 86400000)"
+        }
+      }
+    },
     "channelActivity": {
       ".read": "auth != null",
       "$channelId": {
