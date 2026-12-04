@@ -169,6 +169,8 @@ Tính năng lỗi được cô lập: `CatChat.features.failures()` ghi lại l�
   tối đa 5 bản). Nhãn *đã chỉnh sửa* thành nút bấm — bấm để xem các bản trước đây.
 - **Tải thêm lịch sử**: kênh chỉ nghe 100 tin gần nhất; nút “Tin nhắn cũ hơn” lật thêm 50 tin mỗi lần
   và giữ nguyên vị trí đang đọc.
+- **Tìm kiếm đào sâu**: gõ từ khoá mà chưa khớp tin nào đã tải → app tự lật thêm tối đa 20 lô × 50 tin
+  (≈1000) rồi lọc lại; hết lịch sử mới báo “đã quét hết”.
 - **“Đang nhập…”**: ghi trạng thái gõ vào `/typing/<channelId>/<uid>` (tự hết hạn sau 7 giây,
   `onDisconnect` dọn khi đóng tab). Tính năng tự tắt nếu Rules chưa có node `/typing`.
 
@@ -759,10 +761,10 @@ node scripts/verify.mjs        # cú pháp JS/CSS/JSON, tài nguyên, PWA, Rules
 node scripts/build.mjs         # bundle JS/CSS sang dist/ + tự validate
 node scripts/eslint-run.mjs    # ESLint (cài trong tests/): module đầy đủ, app source nhẹ
 node tests/rules.test.mjs      # mô phỏng Rules: 74 tình huống quyền ghi
-cd tests && npm install && npm test   # 18 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
+cd tests && npm install && npm test   # 19 tệp: rules, mobile, ui-mode, mobile-ui, smoke, flows,
                                       #         deep-link, resilience, names, access, push,
                                       #         rate-limit, outbox, unread, read-receipts,
-                                      #         edit-history, moderator, dist-smoke
+                                      #         edit-history, moderator, search-deep, dist-smoke
 ```
 
 Chạy riêng từng tệp cũng được (đứng ở thư mục gốc repo):

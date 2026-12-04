@@ -22,8 +22,9 @@
     "read-receipts": "node read-receipts.test.mjs",
     "edit-history": "node edit-history.test.mjs",
     "moderator": "node moderator.test.mjs",
+    "search-deep": "node search-deep.test.mjs",
     "lint": "node ../scripts/eslint-run.mjs",
-    "test": "node rules.test.mjs && node mobile.test.mjs && node ui-mode.test.mjs && node mobile-ui.test.mjs && node smoke.test.mjs && node flows.test.mjs && node deep-link.test.mjs && node resilience.test.mjs && node names.test.mjs && node access.test.mjs && node push.test.mjs && node rate-limit.test.mjs && node outbox.test.mjs && node unread.test.mjs && node read-receipts.test.mjs && node edit-history.test.mjs && node moderator.test.mjs && node dist-smoke.test.mjs"
+    "test": "node rules.test.mjs && node mobile.test.mjs && node ui-mode.test.mjs && node mobile-ui.test.mjs && node smoke.test.mjs && node flows.test.mjs && node deep-link.test.mjs && node resilience.test.mjs && node names.test.mjs && node access.test.mjs && node push.test.mjs && node rate-limit.test.mjs && node outbox.test.mjs && node unread.test.mjs && node read-receipts.test.mjs && node edit-history.test.mjs && node moderator.test.mjs && node search-deep.test.mjs && node dist-smoke.test.mjs"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

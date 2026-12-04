@@ -47,12 +47,47 @@ const FIREBASE_STUB = `<script>
     }
     child(key) { return new Snapshot(this._value ? this._value[key] : null); }
   }
+  /* Query phân trang: once() tôn trọng orderByChild/endAt/limitToLast
+     (loadOlderMessages + tìm kiếm đào sâu phụ thuộc điều này).
+     on() vẫn gán như Ref (child_added nhận đủ tin — listener “gói” chỉ là
+     giới hạn đọc lúc bắt đầu, live events vẫn đầy đủ như RTDB thật). */
+  class Query {
+    constructor(path, order) {
+      this.path = path;
+      this._order = order || null;
+      this._limit = null;
+      this._endAt = null;
+      this._hasEnd = false;
+    }
+    orderByChild(child) { this._order = child; return this; }
+    limitToLast(n) { this._limit = Number(n) || null; return this; }
+    endAt(v) { this._endAt = v; this._hasEnd = true; return this; }
+    child(key) { return new Ref(this.path ? this.path + '/' + key : String(key)); }
+    async once() {
+      const raw = getAt(this.path);
+      let entries = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw) : [];
+      const order = this._order || 'timestamp';
+      entries.sort((a, b) => ((a[1] || {})[order] || 0) - ((b[1] || {})[order] || 0));
+      if (this._hasEnd) entries = entries.filter(([, v]) => ((v || {})[order] || 0) <= this._endAt);
+      if (this._limit) entries = entries.slice(-this._limit);
+      return new Snapshot(Object.fromEntries(entries));
+    }
+    on(event, cb) {
+      const record = { path: this.path, fire: () => { try { cb(new Snapshot(getAt(this.path))); } catch (error) { window.__errors.push(error.message); } } };
+      DB.listeners.push(record);
+      window.setTimeout(() => { if (record.active !== false) record.fire(); }, 0);
+      return cb;
+    }
+    off() {
+      DB.listeners.forEach((listener) => { if (listener.path === this.path) listener.active = false; });
+    }
+  }
   class Ref {
     constructor(p) { this.path = String(p).replace(/^\\/+|\\/+$/g, ''); }
     child(key) { return new Ref(this.path ? this.path + '/' + key : String(key)); }
-    orderByChild() { return this; }
-    limitToLast() { return this; }
-    endAt() { return this; }
+    orderByChild(child) { return new Query(this.path, child); }
+    limitToLast(n) { return new Query(this.path, null).limitToLast(n); }
+    endAt(v) { return new Query(this.path, null).endAt(v); }
     once() { return Promise.resolve(new Snapshot(getAt(this.path))); }
     on(event, cb) {
       const record = { path: this.path, fire: () => { try { cb(new Snapshot(getAt(this.path))); } catch (error) { window.__errors.push(error.message); } } };

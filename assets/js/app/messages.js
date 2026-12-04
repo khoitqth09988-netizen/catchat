@@ -314,17 +314,17 @@ function syncOlderButton() {
 }
 
 async function loadOlderMessages() {
-  if (isLoadingOlderMessages || !hasOlderMessages || !messagesRef || !currentUser) return;
+  if (isLoadingOlderMessages || !hasOlderMessages || !messagesRef || !currentUser) return 0;
   const oldest = oldestLoadedTimestamp();
-  if (!oldest) return;
+  if (!oldest) return 0;
   isLoadingOlderMessages = true;
   syncOlderButton();
   const area = els.chatMessages;
   const previousHeight = area.scrollHeight;
   const previousTop = area.scrollTop;
+  let added = 0;
   try {
     const snapshot = await messagesRef.orderByChild('timestamp').endAt(oldest - 1).limitToLast(50).once('value');
-    let added = 0;
     snapshot.forEach((child) => {
       if (messages.has(child.key)) return;
       messages.set(child.key, child.val() || {});
@@ -340,6 +340,52 @@ async function loadOlderMessages() {
   } finally {
     isLoadingOlderMessages = false;
     syncOlderButton();
+  }
+  return added;
+}
+
+/* ── Tìm kiếm đào sâu ──────────────────────────────────────────────────────
+   Khi từ khóa chưa khớp tin nào ĐÃ tải và vẫn còn lịch sử bên dưới, tự lật
+   thêm từng lô 50 tin (tối đa ~1000) rồi vẽ lại — thay vì kẹt ở “100 tin gần nhất”. */
+let searchDeepenToken = 0;
+let searchDeepening = false;
+const SEARCH_DEEPEN_MAX_BATCHES = 20;
+
+function searchHasMatch(query) {
+  const q = String(query || '').trim().toLocaleLowerCase('vi');
+  if (!q) return true;
+  for (const data of messages.values()) {
+    if (!data) continue;
+    const hay = `${data.name || ''} ${data.text || ''} ${data.imageName || ''}`.toLocaleLowerCase('vi');
+    if (hay.includes(q)) return true;
+  }
+  return false;
+}
+
+async function maybeDeepenSearch() {
+  const query = messageSearchQuery.trim();
+  if (!query || announcementMode || searchDeepening) return;
+  if (searchHasMatch(query)) return;
+  const token = ++searchDeepenToken;
+  searchDeepening = true;
+  try {
+    for (let batch = 0; batch < SEARCH_DEEPEN_MAX_BATCHES; batch += 1) {
+      if (token !== searchDeepenToken || messageSearchQuery.trim() !== query) return;
+      if (!hasOlderMessages) break;
+      els.messageSearchCount.textContent = `Đang tìm trong lịch sử… (${messages.size} tin)`;
+      const before = messages.size;
+      const added = await loadOlderMessages();
+      if (token !== searchDeepenToken || messageSearchQuery.trim() !== query) return;
+      if (added === 0 && messages.size === before) {
+        // Có thể đang có lượt tải khác — chờ nhẹ rồi thử tiếp (vẫn tôn trọng max batch).
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        continue;
+      }
+      if (searchHasMatch(query)) break;
+    }
+  } finally {
+    searchDeepening = false;
+    if (token === searchDeepenToken && messageSearchQuery.trim() === query) renderAllMessages(false);
   }
 }
 
@@ -693,7 +739,13 @@ function renderAllMessages(scrollToEnd = false, newArrival = false) {
     const empty = textElement('div', 'chat-empty');
     const illustration = textElement('div', 'empty-illustration');
     illustration.appendChild(icon('search'));
-    empty.append(illustration, textElement('h3', '', 'Không tìm thấy tin nhắn'), textElement('p', '', 'Thử một từ khóa khác trong 100 tin nhắn gần nhất.'));
+    empty.append(
+      illustration,
+      textElement('h3', '', 'Không tìm thấy tin nhắn'),
+      textElement('p', '', hasOlderMessages && !searchDeepening
+        ? 'Đang tự tìm sâu hơn trong lịch sử…'
+        : 'Thử một từ khóa khác — đã quét hết lịch sử đã tải của kênh này.')
+    );
     fragment.appendChild(empty);
   }
   els.chatMessages.replaceChildren(fragment);

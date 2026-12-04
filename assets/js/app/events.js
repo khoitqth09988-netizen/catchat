@@ -302,6 +302,8 @@ function attachEvents() {
   els.messageSearchInput.addEventListener('input', () => {
     messageSearchQuery = els.messageSearchInput.value.trim();
     renderAllMessages(true);
+    // Chưa khớp tin nào đã tải → tự lật thêm lịch sử rồi tìm lại.
+    void maybeDeepenSearch();
   });
   els.messageSearchInput.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') setMessageSearchOpen(false);

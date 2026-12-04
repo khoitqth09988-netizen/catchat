@@ -44,6 +44,7 @@
 | Biết “đã xem” (read receipt) | ✅ code (đợt 30) | `/channelReads/<kênh>/<uid>` + nhãn `Đã xem bởi …` dưới tin mình |
 | Lịch sử sửa tin nhắn | ✅ code (đợt 30) | `editHistory` JSON trong tin + panel bật/tắt ở nhãn “đã chỉnh sửa” |
 | Vai trò moderator | ✅ code (đợt 30) | `/moderators/<uid>`, xoá/ghim tin người khác, nút cấp ở tab admin |
+| Tìm kiếm đào sâu (tải thêm khi 0 kết quả) | ✅ code (đợt 30) | `maybeDeepenSearch` trong `messages.js`, harness `once()` tôn trọng endAt/limit |
 
 ## 1. Đang có gì (không cần làm lại)
 
