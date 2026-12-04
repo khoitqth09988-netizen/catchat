@@ -118,6 +118,9 @@ function handleAuthState(user) {
   closeChannelDialog();
   closeThemeDialog();
   currentUser = user || null;
+  // Báo cho tính năng mở rộng biết phiên đổi (đăng ký token đẩy, dọn token của phiên trước…).
+  // Lỗi của một tính năng không được chặn luồng đăng nhập/đăng xuất.
+  try { CatChat.features.run('authChanged', user); } catch (_) { /* features-core đã nuốt lỗi handler */ }
   if (previousUid !== (currentUser?.uid || null)) els.messageInput.value = '';
   updateMessageComposer();
   setAdminState(false);

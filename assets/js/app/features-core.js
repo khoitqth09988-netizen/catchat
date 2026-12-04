@@ -5,6 +5,7 @@
      outgoingText    — chỉnh/sửa/chặn nội dung trước khi gửi tin nhắn
      messageBody     — định dạng, tô màu, chèn liên kết cho nội dung tin nhắn
      incomingMessage — biết có tin nhắn mới vừa tới (thông báo, âm thanh, highlight)
+     authChanged     — phiên đăng nhập đổi (user = null khi đăng xuất): đăng ký/gỡ token, dọn phiên
      channelChanged  — chạy sau khi chuyển kênh (khôi phục bản nháp, cuộn, ...)
      messageTools    — thêm nút vào thanh công cụ của từng tin nhắn
      memberActions   — thêm hành động vào hồ sơ thành viên
@@ -21,6 +22,7 @@ const FEATURE_HOOKS = [
   'outgoingText',
   'messageBody',
   'incomingMessage',
+  'authChanged',
   'channelChanged',
   'messageTools',
   'memberActions',

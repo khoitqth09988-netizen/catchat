@@ -226,3 +226,153 @@ exports.onIdentityLedgerWrite = functions
     });
     return null;
   });
+
+/* ────────────────────────────────────────────────────────────────
+   Thông báo đẩy (FCM Web Push) — đọc /pushTokens rồi gửi khi có tin mới.
+
+   Client (assets/js/features/push.js) lưu token khi người dùng bật;
+   hai trigger dưới đây bắn thông báo cho MỌI token (trừ người gửi).
+   Không gửi khi: thiếu nội dung, vượt hạn mức 20 lần/phút/uid, hoặc
+   không có token nào — server không bao giờ tin dữ liệu từ trình duyệt
+   để tự cho phép gửi (đây là nơi quyết định, không phải client).
+
+   Bật ở client: enablePushNotifications + fcmVapidKey trong config.js.
+   ──────────────────────────────────────────────────────────────── */
+const PUSH_MAX_PER_MINUTE = 20;
+const PUSH_BATCH = 500; // giới hạn của sendEachForMulticast
+
+/** Chặn một uid đốt quota FCM bằng cách ghi tin ầm ầm (transaction ≈ atomic). */
+async function takePushQuota(db, uid) {
+  if (!uid) return true;
+  const bucket = Math.floor(Date.now() / 60000);
+  const ref = db.ref(`pushRate/${uid}`);
+  try {
+    const result = await ref.transaction((current) => {
+      const slot = current && typeof current === 'object' ? current : { bucket: 0, count: 0 };
+      if (slot.bucket === bucket) {
+        if ((slot.count || 0) >= PUSH_MAX_PER_MINUTE) return; // vượt hạn mức → bỏ qua
+        return { bucket, count: (slot.count || 0) + 1 };
+      }
+      return { bucket, count: 1 };
+    });
+    return Boolean(result && result.committed);
+  } catch (_) {
+    // Lỗi transaction không được chặn tin — chỉ bỏ qua việc đẩy.
+    return false;
+  }
+}
+
+function pushLinkFor(channelId, kind) {
+  if (kind === 'announcement') return '/?view=announcements';
+  const channel = String(channelId || 'general');
+  return channel === 'general' ? '/?view=chat' : `/?view=chat&channel=${encodeURIComponent(channel)}`;
+}
+
+async function sendPushForNewMessage(channelId, messageId, message) {
+  if (!message || typeof message !== 'object') return null;
+  const kind = String(message.kind || 'message');
+  if (kind !== 'message' && kind !== 'announcement') return null;
+  const text = String(message.text || '').trim();
+  const hasImage = typeof message.imageURL === 'string' && message.imageURL.length > 0;
+  if (!text && !hasImage) return null;
+
+  const db = admin.database();
+  const authorUid = String(message.uid || '');
+  if (!(await takePushQuota(db, authorUid))) return null;
+
+  const tokensSnap = await db.ref('pushTokens').once('value');
+  const tokensByUid = tokensSnap.val();
+  if (!tokensByUid || typeof tokensByUid !== 'object') return null;
+
+  const recipients = [];
+  for (const [ownerUid, entries] of Object.entries(tokensByUid)) {
+    if (!ownerUid || ownerUid === authorUid) continue; // không tự báo cho người gửi
+    if (!entries || typeof entries !== 'object') continue;
+    for (const entry of Object.values(entries)) {
+      const token = entry && typeof entry.token === 'string' ? entry.token : '';
+      if (token.length >= 20 && token.length <= 4096) recipients.push({ ownerUid, token });
+    }
+  }
+  if (!recipients.length) return null;
+
+  const authorName = String(message.name || (kind === 'announcement' ? 'Quản trị viên' : 'Thành viên')).slice(0, 60);
+  const channelLabel = kind === 'announcement' || channelId === 'general'
+    ? ''
+    : ` · #${String(channelId).slice(0, 32)}`;
+  const title = `${authorName}${channelLabel}`;
+  const body = (text || '[Ảnh đính kèm]').slice(0, 180);
+  const link = pushLinkFor(channelId, kind);
+  const messageIdStr = String(messageId || '').slice(0, 128);
+
+  const payload = {
+    notification: { title, body, icon: '/assets/icons/icon-192.png' },
+    data: {
+      kind,
+      channelId: String(channelId || 'general'),
+      messageId: messageIdStr,
+      url: link
+    },
+    webpush: {
+      fcmOptions: { link },
+      notification: {
+        badge: '/assets/icons/icon-192.png',
+        tag: `catchat-${messageIdStr || 'msg'}`,
+        renotify: false
+      }
+    }
+  };
+
+  const stale = [];
+  for (let offset = 0; offset < recipients.length; offset += PUSH_BATCH) {
+    const batch = recipients.slice(offset, offset + PUSH_BATCH);
+    let response;
+    try {
+      response = await admin.messaging().sendEachForMulticast({ ...payload, tokens: batch.map((item) => item.token) });
+    } catch (_) {
+      break; // lỗi hạ tầng (quota FCM…) — thử lần sau, không xoá token
+    }
+    if (!response || !Array.isArray(response.responses)) continue;
+    response.responses.forEach((result, index) => {
+      if (result && result.success) return;
+      const code = String((result && result.error && result.error.code) || '');
+      if (
+        code.includes('registration-token-not-registered')
+        || code.includes('registration-token-not-valid')
+        || code.includes('invalid-argument')
+      ) {
+        stale.push(batch[index]);
+      }
+    });
+  }
+
+  // Dọn token đã chết để lần sau không gửi cho rác.
+  await Promise.all(stale.map(async ({ ownerUid, token }) => {
+    try {
+      const owned = await db.ref(`pushTokens/${ownerUid}`).orderByChild('token').equalTo(token).once('value');
+      const updates = {};
+      owned.forEach((child) => { updates[child.key] = null; });
+      if (Object.keys(updates).length) await db.ref(`pushTokens/${ownerUid}`).update(updates);
+    } catch (_) { /* token rác không xoá được thì lần sau tự loại khi gửi */ }
+  }));
+  return null;
+}
+
+/** Tin trong kênh (#…) — gồm cả “general”. */
+exports.onChannelMessagePush = functions
+  .region(REGION)
+  .database.ref('/channelMessages/{channelId}/{messageId}')
+  .onCreate((snapshot, context) => sendPushForNewMessage(
+    context.params.channelId,
+    context.params.messageId,
+    snapshot.val()
+  ));
+
+/** Tin chung + thông báo toàn máy chủ (node /messages). */
+exports.onGeneralMessagePush = functions
+  .region(REGION)
+  .database.ref('/messages/{messageId}')
+  .onCreate((snapshot, context) => sendPushForNewMessage(
+    'general',
+    context.params.messageId,
+    snapshot.val()
+  ));

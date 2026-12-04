@@ -146,6 +146,41 @@ test('nhật ký: xoá mục cũ', false, () => allowed(LOG, env(AUTH_ADMIN, nul
 test('nhật ký: sửa mục cũ', false, () => allowed(LOG, env(AUTH_ADMIN, DB.adminLog.log1, DB.adminLog.log1, { entryId: 'log1' })));
 test('nhật ký: người thường thêm', false, () => allowed(LOG, env(AUTH_U1, { type: 'edit', detail: 'x', adminUid: 'u1', timestamp: NOW }, null, { entryId: 'log9' })));
 
+/* Token thông báo đẩy: chỉ chủ sở hữu ghi/xoá được của mình */
+const PUSH = RULES.pushTokens.$uid.$tokenKey;
+const PUSH_UID = RULES.pushTokens.$uid;
+const pushToken = (extra = {}) => ({ token: 'eXaMpLeToKeN' + 'a'.repeat(30), at: NOW, platform: 'web', ...extra });
+test('push: chủ sở hữu lưu token hợp lệ', true,
+  () => allowed(PUSH, env(AUTH_U1, pushToken(), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: ghi token cho uid khác', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken(), null, { uid: 'u2', tokenKey: 'k1' })));
+test('push: token thiếu trường at', false,
+  () => allowed(PUSH, env(AUTH_U1, { token: 'eXaMpLeToKeN' + 'a'.repeat(30), platform: 'web' }, null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: token quá dài', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken({ token: 't'.repeat(4097) }), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: token không phải chuỗi', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken({ token: 12345 }), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: at tương lai quá 5 giây', false,
+  () => allowed(PUSH, env(AUTH_U1, pushToken({ at: NOW + 60_000 }), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: chủ sở hữu xoá một token', true,
+  () => allowed(PUSH, env(AUTH_U1, null, pushToken(), { uid: 'u1', tokenKey: 'k1' })));
+test('push: người khác xoá token của mình', false,
+  () => allowed(PUSH, env(AUTH_U2, null, pushToken(), { uid: 'u1', tokenKey: 'k1' })));
+test('push: chủ sở hữu xoá cả nhánh token', true,
+  () => allowed(PUSH_UID, env(AUTH_U1, null, { k1: pushToken() }, { uid: 'u1' })));
+test('push: người thường không ghi rác vào nhánh của người khác', false,
+  () => allowed(PUSH_UID, env(AUTH_U2, 'rác', null, { uid: 'u1' })));
+test('push: admin không ghi được token thay người khác', false,
+  () => allowed(PUSH, env(AUTH_ADMIN, pushToken(), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: khách chưa đăng nhập', false,
+  () => allowed(PUSH, env(null, pushToken(), null, { uid: 'u1', tokenKey: 'k1' })));
+test('push: chủ sở hữu đọc được token của mình', true,
+  () => evaluate(PUSH_UID['.read'], env(AUTH_U1, null, null, { uid: 'u1' })));
+test('push: người khác không đọc được token', false,
+  () => evaluate(PUSH_UID['.read'], env(AUTH_U2, null, null, { uid: 'u1' })));
+test('push: gốc node token không công khai', true,
+  () => evaluate(RULES.pushTokens['.read'], env(AUTH_U1, null, null, {})) === false);
+
 /* Chưa đăng nhập */
 test('khách gửi tin', false, () => allowed(MESSAGES, env(null, message('u1', 'Mèo con'), null, { messageId: 'm9' })));
 

@@ -57,3 +57,20 @@ firebase deploy --only functions:getClientIdentity,functions:enforceIdentityLock
 - Nên đặt `IDENTITY_SALT` khác nhau giữa môi trường thử và thật; đổi muối sẽ làm toàn bộ mã IP cũ vô hiệu.
 - Hàm tự khoá bỏ qua tài khoản quản trị (`/admins/<uid> = true` hoặc email trong `ADMIN_EMAILS`).
 - Nếu chưa deploy, app vẫn chặn được theo dấu vân tay thiết bị ở phía trình duyệt (Rules quyết định quyền ghi).
+
+
+## Thông báo đẩy (FCM Web Push)
+
+| Hàm | Loại | Việc nó làm |
+|---|---|---|
+| `onChannelMessagePush` | Realtime trigger `/channelMessages/{channelId}/{messageId}` | Khi có tin mới: đọc `/pushTokens`, gửi FCM cho mọi token **trừ người gửi**. |
+| `onGeneralMessagePush` | Realtime trigger `/messages/{messageId}` | Tương tự cho tin chung + thông báo toàn máy chủ. |
+
+```bash
+firebase deploy --only functions:onChannelMessagePush,functions:onGeneralMessagePush
+```
+
+- **Không gửi khi** thiếu nội dung, hoặc uid gửi vượt **20 lần/phút** (`pushRate/<uid>`, transaction).
+- Token đã chết (`registration-token-not-registered`…) tự bị xoá khỏi `/pushTokens`.
+- Client bật bằng `enablePushNotifications` + `fcmVapidKey` trong `config.js` (xem README → *Thông báo đẩy*).
+- `/pushTokens` do **chủ sở hữu** ghi/xoá; Admin SDK (Function) bỏ qua Rules — đây là điểm quyết định duy nhất.

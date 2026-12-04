@@ -15,7 +15,7 @@
    Khi deploy thay đổi lớn, tăng VERSION để xoá cache cũ. */
 'use strict';
 
-const VERSION = 'catchat-v9';
+const VERSION = 'catchat-v10';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 /* Mạng yếu: chờ mạng tối đa chừng này rồi dùng bản trong cache cho kịp mở app.
@@ -76,6 +76,46 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'skip-waiting') self.skipWaiting();
+});
+
+/* ── Thông báo đẩy (FCM Web Push) ───────────────────────────────────────────
+   Payload dạng { notification: {title,body}, data: {channelId,url,…} }:
+   trình duyệt tự hiện phần notification; ở đây chỉ lo (a) dữ liệu thiếu
+   notification thì tự hiện, (b) bấm vào thông báo → mở/focus đúng trang. */
+self.addEventListener('push', (event) => {
+  let payload = null;
+  try { payload = event.data ? event.data.json() : null; } catch (_) { payload = null; }
+  // Có trường notification → trình duyệt tự hiển thị, đừng hiện lần nữa (tránh trùng).
+  if (payload && payload.notification) return;
+  // Data-only (FCM chỉ gửi `data`): các trường nằm ở gốc payload.
+  const data = payload && typeof payload === 'object' ? payload : {};
+  const title = String(data.title || 'CatChat');
+  const body = String(data.body || 'Có tin nhắn mới.');
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: './assets/icons/icon-192.png',
+    badge: './assets/icons/icon-192.png',
+    tag: String(data.messageId || data.channelId || 'catchat'),
+    data: { url: String(data.url || './') }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = (event.notification && event.notification.data) || {};
+  const target = new URL(String(data.url || './'), self.location.href).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if ('focus' in client) {
+        await client.focus();
+        // Trang đã mở: trỏ đúng kênh/thông báo nếu có tham số, không mở tab mới.
+        try { await client.navigate(target); } catch (_) { /* trình duyệt cũ chưa hỗ trợ navigate */ }
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
+  })());
 });
 
 const OFFLINE_HTML = '<!doctype html><meta charset="utf-8">'

@@ -3,6 +3,8 @@
      · ?view=chat           → mở khung trò chuyện (mặc định)
      · ?view=members        → mở danh bạ thành viên
      · ?view=announcements  → mở phòng thông báo toàn máy chủ
+   Tham số phụ ?channel=<id> (đi kèm ?view=chat) do thông báo đẩy (FCM) sinh ra:
+   bấm vào thông báo → vào đúng kênh đó nếu còn tồn tại.
    Trước đây các lối tắt trỏ tới tham số `view` nhưng không ai đọc ⇒ bấm vào chỉ mở
    trang như thường.
 
@@ -22,7 +24,12 @@
   const VERIFY_DELAY = 400;
 
   const applied = () => ({
-    chat: () => true,
+    chat: () => {
+      const channel = requestedChannel();
+      // Không kèm ?channel → giữ hành vi cũ (luôn “đã áp”).
+      if (!channel) return true;
+      return workspaceView === 'chat' && activeChannelId === channel;
+    },
     members: () => workspaceView === 'members',
     announcements: () => announcementMode === true
   });
@@ -31,6 +38,13 @@
   const actions = {
     chat: () => {
       setWorkspaceView('chat');
+      const channel = requestedChannel();
+      if (channel && channel !== activeChannelId) {
+        if (typeof switchChannel !== 'function') return false;
+        // switchChannel là async: bắt đầu chuyển rồi phần xác nhận (applied) sẽ
+        // chờ activeChannelId đổi; quá hạn thì đành bỏ (kênh có thể đã bị xoá).
+        void switchChannel(channel, { skipConfirm: true });
+      }
       return true;
     },
     members: () => {
@@ -61,11 +75,24 @@
     }
   }
 
+  /** Kênh đích do thông báo đẩy truyền (?view=chat&channel=k1). Chỉ nhận slug hợp lệ. */
+  function requestedChannel() {
+    try {
+      const value = new URLSearchParams(window.location.search).get('channel');
+      return value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
   function cleanUrl() {
     try {
       const url = new URL(window.location.href);
-      if (!url.searchParams.has('view')) return;
+      const hadView = url.searchParams.has('view');
+      const hadChannel = url.searchParams.has('channel');
+      if (!hadView && !hadChannel) return;
       url.searchParams.delete('view');
+      url.searchParams.delete('channel');
       window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
     } catch (error) {
       // Trình duyệt chặn replaceState (file://) — chỉ còn tham số thừa, không sao.

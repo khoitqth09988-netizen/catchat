@@ -78,9 +78,10 @@ assets/js/features/            Tính năng mở rộng, mỗi tính năng một 
   viewport.js                  Bàn phím ảo, vùng an toàn, đổi kích thước / xoay ngang
   cursor-fx.js                 Hiệu ứng con trỏ: di chuyển, bấm, cuộn (có công tắc Tắt/Nhẹ/Đầy đủ)
   pwa.js                       Đăng ký Service Worker + manifest (cài như app)
+  push.js                      Thông báo đẩy FCM: xin quyền, lưu token /pushTokens, bật/tắt
   ui-mode.js                   Chọn giao diện theo thiết bị (chạy trước lần vẽ đầu)
   mobile-ui.js                 Thanh tab, ngăn kéo kênh, bảng cài đặt của giao diện mobile
-  deep-link.js                 Lối tắt PWA: đọc ?view=chat|members|announcements sau khi đăng nhập
+  deep-link.js                 Lối tắt PWA: đọc ?view=chat|members|announcements (+ ?channel=) sau khi đăng nhập
   early-guard.js               Gác cổng khởi động sớm: báo mạng yếu + nút Thử lại trước cả Firebase SDK
   media.js                     Trạng thái Storage: có thì upload, không thì dán liên kết ảnh
 functions/                     Cloud Functions: xoá tài khoản Auth, lấy mã IP, tự khoá định danh
@@ -808,7 +809,40 @@ Deploy xong thì bật trong `assets/js/app/config.js`:
 - **Google Fonts** (`fonts.googleapis.com`, `fonts.gstatic.com`) được cache riêng, trả cache trước và
   cập nhật ngầm: mở app nhanh hơn và ngoại tuyến vẫn giữ đúng font. Cache font tự dọn còn 24 mục.
 - Khi sửa nhiều tệp tĩnh và muốn xoá cache cũ ngay, tăng `VERSION` trong `sw.js`
-  (hiện là `catchat-v9`).
+  (hiện là `catchat-v10`).
+
+### Thông báo đẩy (FCM) — đóng tab vẫn nhận tin
+
+Tính năng **tắt mặc định**; code đã sẵn sàng nhưng cần 3 bước tay để bật:
+
+1. **Deploy Functions** (đã có sẵn `onChannelMessagePush` + `onGeneralMessagePush`):
+
+   ```bash
+   cd functions && npm install
+   firebase deploy --only functions:onChannelMessagePush,functions:onGeneralMessagePush
+   ```
+
+2. **Lấy VAPID key**: Firebase Console → Cloud Messaging → Apps → Web → *Web Push certificates*
+   → tạo khoá (lần đầu miễn phí) → copy khoá base64.
+
+3. **Bật trong `assets/js/app/config.js`**:
+
+   ```js
+   enablePushNotifications: true,
+   fcmVapidKey: "BKx…",        // khoá vừa copy
+   ```
+
+Sau đó trong app: **Cài đặt giao diện → “Thông báo đẩy”** (hoặc `Alt+K` → *Bật/tắt thông báo đẩy*)
+→ cho phép trình duyệt → token được lưu vào `/pushTokens/<uid>/…`.
+
+| Phần | Vai trò |
+|---|---|
+| `assets/js/features/push.js` | Xin quyền, lấy/gữi token, hiện thông báo khi tab mở ở kênh khác |
+| `database.rules.json → /pushTokens` | Chỉ chủ sở hữu ghi/xoá được token của mình |
+| `functions/index.js` | Đọc `/pushTokens` khi có tin mới, gửi FCM, dọn token chết, khoá 20 lần/phút/uid |
+| `sw.js` (`notificationclick`) | Bấm thông báo → mở/focus app đúng `?view=` / `?channel=` |
+
+Không bật (để `false`) thì app không tải Messaging SDK, không xin quyền — y như trước.
 
 ### CI/CD
 

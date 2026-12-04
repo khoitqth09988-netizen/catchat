@@ -34,7 +34,8 @@
 | Tên “admin” dùng chung + nhãn “Quản trị”/“Thành viên” theo uid thật | ✅ xong (đợt 27, **cần dán Rules mới**) | `assets/js/features/{name-guard,admin-badges}.js`, `database.rules.json` |
 | App Check **enforce** cho RTDB + Storage | ⏳ việc trong Console (xem `SECURITY.md` §2) |
 | Rate limit thật ở Functions, chuyển ghi tin nhắn sang Function | ⏳ P1 |
-| Tìm kiếm lịch sử, phân trang, push notification, DM, vai trò | ⏳ P1 |
+| Tìm kiếm lịch sử, phân trang, DM, vai trò | ⏳ P1 |
+| Push notification (FCM) — code + Rules + Function đã xong, chờ bật Console | ✅ code (đợt 30) | `assets/js/features/push.js`, `/pushTokens`, `functions/index.js` |
 
 ## 1. Đang có gì (không cần làm lại)
 
@@ -121,7 +122,9 @@ sang Cloud Functions (callable + trigger), client chỉ gửi ý định.
 2. ~~`storage.rules`~~ — **đã xong**; còn **enforce App Check** trong Console (bước tay, 15 phút).
 3. ~~Bịt 3 lỗ hổng Rules ở §2.1~~ — **đã xong ở mức Rules** (tên/timestamp/adminLog append-only);
    bước còn lại là chuyển ghi tin nhắn sang Function để chống spam ở phía server (2–3 ngày).
-4. Push notification (PWA đã xong phần cài đặt + cache; còn FCM) (1 ngày).
+4. ~~Push notification~~ — **code xong (đợt 30)**: `push.js` + `/pushTokens` Rules + hai Function
+   `onChannelMessagePush`/`onGeneralMessagePush` + SW `notificationclick`. Còn bước tay:
+   deploy Functions, lấy VAPID key, đặt `enablePushNotifications` + `fcmVapidKey` trong `config.js`.
 5. Tìm kiếm + phân trang lịch sử (BigQuery sync) (2–3 ngày).
 6. DM + tệp đính kèm + vai trò chi tiết (1 tuần).
 

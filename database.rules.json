@@ -36,6 +36,17 @@
         ".validate": "!newData.exists() || (newData.hasChildren(['state', 'lastChanged']) && newData.child('state').val() === 'online' && newData.child('lastChanged').isNumber())"
       }
     },
+    "pushTokens": {
+      ".read": false,
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+        "$tokenKey": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "!newData.exists() || (newData.hasChildren(['token', 'at']) && newData.child('token').isString() && newData.child('token').val().length >= 20 && newData.child('token').val().length <= 4096 && newData.child('at').isNumber() && newData.child('at').val() <= now + 5000 && newData.child('at').val() > now - 86400000 && (!newData.child('platform').exists() || newData.child('platform').isString()))"
+        }
+      }
+    },
     "displayNames": {
       ".read": "auth != null",
       "$slug": {
